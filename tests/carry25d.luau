@@ -4,11 +4,12 @@ local Sim = require("../src/shared/Simulation")
 local route = require("../src25d/Route")
 local stop, right, left = { x = 0, z = 0 }, { x = 1, z = 0 }, { x = -1, z = 0 }
 local up, down = { x = 0, z = -1 }, { x = 0, z = 1 }
+local legacy = { carrierOffset = route.carry.carrierOffset, carrierRadius = route.carry.carrierRadius, opposedPivot = true }
 
 local function drive(round: Sim.Round, a: Sim.Vector, b: Sim.Vector, frames: number)
 	for _ = 1, frames do
-		Sim.step(round, route, a, b, 1 / 60, route.carry)
-		assert(not Sim.blockingWall(route, round.pose, route.carry), "accepted a wall or carrier intersection")
+		Sim.step(round, route, a, b, 1 / 60, legacy)
+		assert(not Sim.blockingWall(route, round.pose, legacy), "accepted a wall or carrier intersection")
 	end
 end
 
@@ -19,8 +20,8 @@ drive(round, down, up, 10)
 assert(round.mode == "turn" and not round.anchor and round.pose.x == route.start.x and round.pose.angle < -0.2)
 print("PASS opposing input cancellation and center rotation")
 
-local stance = { x = 2.37, z = 0, angle = 0 }
-assert(not Sim.blockingWall(route, stance) and Sim.blockingWall(route, stance, route.carry), "avatar clearance should stop the sofa first")
+local stance = { x = 3.36, z = 0, angle = 0 }
+assert(not Sim.blockingWall(route, stance) and Sim.blockingWall(route, stance, legacy), "avatar clearance should stop the sofa first")
 round = Sim.new(route)
 drive(round, right, stop, 16)
 assert(round.mode == "hold" and round.pose.x == route.start.x)

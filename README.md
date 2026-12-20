@@ -8,6 +8,21 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 2.5D 평면 물리 개선판
+
+[SopaMireuso25D-Physics.rbxl](./SopaMireuso25D-Physics.rbxl)을 Roblox Studio에서 엽니다. 두 캐릭터가 낸 이동 의도를 일정한 간격 안에서 결합합니다. 서로 다른 방향으로 밀면서 소파를 돌릴 수 있고, 한 사람이 멈추면 그 캐릭터의 발 위치를 중심으로 회전합니다. 벽에 닿아도 통로 방향으로 밀면 움직임이 이어집니다.
+
+- **1인 개발 테스트** (`F5`)에서는 `WASD`로 내 캐릭터, 방향키로 반대편 캐릭터를 조작합니다.
+- **2인 테스트** (**Server & Clients**, **2명**, `F7`)에서는 각 클라이언트에서 `WASD` 또는 방향키를 사용합니다. `R`은 재시작입니다.
+- 코너에서 한 사람이 키를 놓고 다른 사람이 위쪽으로 밀어 소파를 세로로 맞춘 뒤, 둘이 초록 배송 구역까지 이동하세요.
+
+```sh
+rojo build carry25d.project.json -o SopaMireuso25D-Physics.rbxl
+luau tests/carry25d-physics.luau
+```
+
+[물리 모델 비교·검증 기록](./docs/carry25d-physics.md) · [기존 2.5D 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-carry)
+
 ## 2.5D 협동 배송판
 
 [SopaMireuso25D.rbxl](./SopaMireuso25D.rbxl)을 Roblox Studio에서 엽니다. 두 캐릭터가 배정된 손잡이를 잡은 상태에서 시작하며 같은 방향으로 함께 밀면 이동합니다. 한 사람만 움직이면 상대 손잡이를 축으로 돌고, 정확히 반대 방향이면 소파 중앙을 돌리거나 힘이 상쇄됩니다.
@@ -20,12 +35,7 @@
 
 `D` / `→`로 회전 표시까지 함께 미세요. A가 입력을 놓고 B만 위로 밀어 소파를 세로로 돌린 뒤, 함께 위로 이동해 초록 배송 구역에 소파를 넣으세요. 배송이 완료되면 손잡이 연결이 풀립니다.
 
-```sh
-rojo build carry25d.project.json -o SopaMireuso25D.rbxl
-luau tests/carry25d.luau
-```
-
-[2.5D 구현·검증 기록](./docs/carry25d.md) · [Studio 테스트 모드](https://create.roblox.com/docs/studio/testing-modes) · [기존 2D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/couch-coop) · [기존 3D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/character-carry)
+[기존 2.5D 소스와 빌드 방법](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-carry) · [Studio 테스트 모드](https://create.roblox.com/docs/studio/testing-modes) · [기존 2D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/couch-coop) · [기존 3D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/character-carry)
 
 ## 《소파 좀 돌려봐!》
 

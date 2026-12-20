@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StudioTestService = game:GetService("StudioTestService")
 local mode = StudioTestService:GetTestArgs()
 if mode ~= "TopdownSolo" and mode ~= "TopdownDuo" then return end
@@ -60,6 +61,13 @@ local function exercise()
 		task.wait(0.12)
 		pipe:FireClient(player, key, false)
 	end
+	local function atStart()
+		return state:GetAttribute("Mode") == "idle" and math.abs(couch:GetPivot().X - route.start.x) < 0.06
+	end
+	local function neutral()
+		return state:GetAttribute("Mode") == "idle" and state:GetAttribute("AX") == 0 and state:GetAttribute("AZ") == 0
+			and state:GetAttribute("BX") == 0 and state:GetAttribute("BZ") == 0
+	end
 	first("D", true)
 	await(4, function() return state:GetAttribute("Mode") == "hold" end, "one player could not hold the far end")
 	assert(math.abs(couch:GetPivot().X - route.start.x) < 0.04, "single input translated the couch")
@@ -74,17 +82,51 @@ local function exercise()
 		first("D", true)
 		task.wait(0.16)
 	end
-	assert(state:GetAttribute("Mode") == "mismatch", string.format("opposed input failed: A=%s B=%s mode=%s", tostring(state:GetAttribute("AX")), tostring(state:GetAttribute("BX")), tostring(state:GetAttribute("Mode"))))
+	assert(state:GetAttribute("Mode") == "hold" and math.abs(couch:GetPivot().X - route.start.x) < 0.05,
+		string.format("opposed axial input failed: A=%s B=%s mode=%s", tostring(state:GetAttribute("AX")), tostring(state:GetAttribute("BX")), tostring(state:GetAttribute("Mode"))))
 	second("A", "Left", false)
-	second("D", "Right", true)
-	await(9, function() return state:GetAttribute("Mode") == "blocked" and couch:GetPivot().X > 1.6 end, "joint movement did not reach the corner stop")
-	first("D", false)
-	second("D", "Right", false)
-	await(4, function() return state:GetAttribute("Mode") == "idle" end, "released input did not stop the pair")
-	local hand = couch["Grip 1"].Position
 	second("W", "Up", true)
-	await(6, function() return couch:GetPivot().RightVector.Z < -0.998 end, "one-end pivot did not line up the sofa")
-	assert((couch["Grip 1"].Position - hand).Magnitude < 0.055, "fixed grip slid during the turn")
+	await(4, function()
+		local cf = couch:GetPivot()
+		return state:GetAttribute("Mode") == "steer" and cf.X > route.start.x + 0.4 and cf.Z < -0.35 and cf.RightVector.Z < -0.09
+	end, "different movement intents did not translate and rotate together")
+	first("D", false)
+	second("W", "Up", false)
+	await(4, neutral, "mixed movement intents did not release")
+	tap(a, "R")
+	if not solo then
+		await(4, function() return state:GetAttribute("ResetVote") == 1 end, "shared round did not wait for the partner to reset")
+		tap(b, "R")
+	end
+	await(4, atStart, "could not restart after mixed movement")
+	first("D", true)
+	second("D", "Right", true)
+	await(9, function() return state:GetAttribute("Mode") == "blocked" and couch:GetPivot().X > 2.7 end, "joint movement did not reach the corner stop")
+	local wall = couch:GetPivot().X
+	first("W", true)
+	second("W", "Up", true)
+	await(5, function()
+		return state:GetAttribute("Mode") == "slide" and couch:GetPivot().Z < -0.56
+	end, "diagonal inputs against the wall did not preserve movement along it")
+	assert(couch:GetPivot().X < wall + 0.06, "wall slide penetrated the side wall")
+	first("D", false)
+	first("W", false)
+	second("D", "Right", false)
+	second("W", "Up", false)
+	await(4, neutral, "released input did not stop the pair")
+	-- Return to the open part of the landing before checking a free, wall-independent pivot.
+	first("S", true)
+	second("S", "Down", true)
+	await(4, function() return couch:GetPivot().Z > -0.13 end, "pair could not follow the wall back to the turning bay")
+	first("S", false)
+	second("S", "Down", false)
+	await(4, neutral, "pair did not settle in the turning bay")
+	local root = a.Character.HumanoidRootPart
+	local planted = root.Position
+	second("W", "Up", true)
+	await(8, function() return couch:GetPivot().RightVector.Z < -0.998 end, "one-end pivot did not line up the sofa")
+	local slip = (root.Position - planted).Magnitude
+	assert(slip < 0.06, string.format("the planted carrier slid %.3f studs during the free turn", slip))
 	for slot = 1, 2 do
 		local character = state["Carrier" .. slot].Value
 		local gap = character.HumanoidRootPart.Position - couch["Grip " .. slot].Position
@@ -98,10 +140,18 @@ local function exercise()
 	assert(not a.Character.HumanoidRootPart.Anchored, "delivery should release the real character")
 	assert(not secondCarrier.HumanoidRootPart.Anchored, "delivery should release the other carrier")
 	tap(a, "R")
-	await(4, function() return state:GetAttribute("Mode") == "idle" and math.abs(couch:GetPivot().X - route.start.x) < 0.06 end, "restart did not restore the truck pose")
+	await(4, atStart, "restart did not restore the truck pose")
 	assert(a.Character.HumanoidRootPart.Anchored, "restart did not reconnect the carrier")
+	local origin = couch:GetPivot().Position
+	local push = ServerScriptService.Carry25Server.ApplyPlanarImpulse
+	push:Fire(Vector2.new(0, -12), Vector2.new(origin.X + 3.83, origin.Z))
+	await(4, function()
+		local cf = couch:GetPivot()
+		return cf.Z < origin.Z - 0.26 and cf.RightVector.Z < -0.075
+	end, "server-side impulse did not translate and spin the couch")
+	assert(math.abs(couch:GetPivot().Y - origin.Y) < 0.001, "planar impulse changed elevation")
 end
 
 local ok, message = pcall(exercise)
-if ok then print("PASS " .. mode .. " real keys, tied avatars, fixed camera, wall, pivot, full delivery, release and restart") else warn(message) end
+if ok then print("PASS " .. mode .. " real keys, mixed motion, planted pivot, wall slide, delivery, restart, planar impulse") else warn(message) end
 StudioTestService:EndTest(if ok then "PASS" else tostring(message))

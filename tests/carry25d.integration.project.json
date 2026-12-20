@@ -3,7 +3,12 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Carry25Rules": { "$className": "Folder", "Simulation": { "$path": "../src/shared/Simulation.luau" }, "Route": { "$path": "../src25d/Route.luau" } }
+      "Carry25Rules": {
+        "$className": "Folder",
+        "CarryPhysics": { "$path": "../src25d/CarryPhysics.luau" },
+        "PlanarContacts": { "$path": "../src25d/PlanarContacts.luau" },
+        "Route": { "$path": "../src25d/Route.luau" }
+      }
     },
     "ServerScriptService": {
       "Carry25Server": { "$path": "../src25d/server" },

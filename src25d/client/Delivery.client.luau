@@ -137,13 +137,14 @@ local function feedback()
 		title, instruction = "배송 완료!", string.format("충돌 %d회 · R로 트럭에서 다시 시작", state:GetAttribute("Bumps") or 0)
 	elseif mode == "blocked" then
 		title, instruction = "쿵! 벽은 배송 목록에 없어요.", "같이 물러서거나 한 사람이 키를 놓아 각도를 바꿔요."
-	elseif mode == "mismatch" then
-		title, instruction = "그쪽 말고, 제 오른쪽이요!", "입력을 같은 방향으로 맞추거나 한쪽을 고정하세요."
-	elseif mode == "turn" then
-		title = if anchor == 1 then "A 쪽을 축으로 회전" elseif anchor == 2 then "B 쪽을 축으로 회전" else "반대 힘으로 중앙 회전"
+	elseif mode == "slide" then
+		title, instruction = "벽을 따라 움직이는 중", "벽 쪽 힘이 막혔어요. 통로 쪽으로 밀거나 각도를 바꿔요."
+	elseif mode == "turn" or mode == "steer" then
+		title = if anchor == 1 then "A가 발을 고정했어요" elseif anchor == 2 then "B가 발을 고정했어요"
+			elseif mode == "steer" then "밀면서 방향을 바꾸는 중" else "소파가 도는 중"
 		instruction = "원하는 각도가 되면 두 사람이 같은 방향으로 이동하세요."
 	elseif mode == "hold" then
-		title, instruction = "한쪽 손잡이가 고정됐어요", "회전하려면 소파 길이에 직각에 가까운 방향으로 밀어요."
+		title, instruction = "지금 두 힘으로는 밀리지 않아요", "같은 방향으로 맞추거나 소파 길이에 직각으로 힘을 줘요."
 	else
 		local cf = sofa:GetPivot()
 		if math.abs(cf.RightVector.Z) > 0.86 then
@@ -155,7 +156,7 @@ local function feedback()
 	local vote = state:GetAttribute("ResetVote") or 0
 	if vote ~= 0 and mode ~= "complete" then instruction = "재시작 요청 · 동료도 R을 누르면 트럭으로 돌아갑니다." end
 	headline.Text, hint.Text = title, instruction
-	headline.TextColor3 = if mode == "blocked" then CORAL elseif mode == "complete" then TEAL else INK
+	headline.TextColor3 = if mode == "blocked" or mode == "slide" then CORAL elseif mode == "complete" then TEAL else INK
 	controlsLabel.Text = if state:GetAttribute("Solo") then "1인 테스트   WASD 내 손잡이 · 방향키 반대쪽 · R 재시작"
 		else "WASD / 방향키 이동   ·   R 재시작"
 	badgeA.Text = string.format("A  %s  ·  %s", ownership(1), arrow(state:GetAttribute("AX") or 0, state:GetAttribute("AZ") or 0))

@@ -4,7 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Carry25Rules")
-local Sim = require(shared.Simulation)
+local Physics = require(shared.CarryPhysics)
 local Route = require(shared.Route)
 local Scene = require(script.Scene)
 local Actors = require(script.Actors)
@@ -21,7 +21,7 @@ for slot = 1, 2 do
 	models[slot] = object
 end
 
-local ZERO: Sim.Vector = { x = 0, z = 0 }
+local ZERO: Physics.Vector = { x = 0, z = 0 }
 local slots: { [number]: Player? } = {}
 local waiting: { Player } = {}
 local actors: { [number]: Actors.Carrier? } = {}
@@ -29,8 +29,8 @@ local samples = { { value = ZERO, at = 0 }, { value = ZERO, at = 0 } }
 local votes: { [number]: number? } = {}
 local solo = false
 local proxy: Model? = nil
-local round = Sim.new(Route)
-local lastPose: Sim.Pose? = nil
+local round = Physics.new(Route)
+local lastPose: Physics.Pose? = nil
 local lastWall: number? = nil
 local lastComplete = false
 local INPUT_TIMEOUT = 0.65
@@ -126,7 +126,7 @@ end
 
 local function reset()
 	clearControls()
-	round = Sim.new(Route)
+	round = Physics.new(Route)
 	reconcile()
 end
 
@@ -159,7 +159,16 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 	end
 end)
 
-local function current(slot: number, now: number): Sim.Vector
+local push = Instance.new("BindableEvent")
+push.Name = "ApplyPlanarImpulse"
+push.Event:Connect(function(impulse, worldPoint)
+	if typeof(impulse) ~= "Vector2" then return end
+	local point = if typeof(worldPoint) == "Vector2" then { x = worldPoint.X, z = worldPoint.Y } else nil
+	Physics.applyImpulse(round, { x = impulse.X, z = impulse.Y }, point)
+end)
+push.Parent = script
+
+local function current(slot: number, now: number): Physics.Vector
 	local sample = samples[slot]
 	return if now - sample.at <= INPUT_TIMEOUT then sample.value else ZERO
 end
@@ -177,7 +186,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	local ready = actors[1] ~= nil and actors[2] ~= nil
 	local first, second = current(1, now), current(2, now)
-	if ready then Sim.step(round, Route, first, second, frameTime, Route.carry) end
+	if ready then Physics.step(round, Route, first, second, frameTime) end
 	local pose = round.pose
 	local complete = round.mode == "complete"
 	if lastPose ~= pose or lastWall ~= round.wall or lastComplete ~= complete then

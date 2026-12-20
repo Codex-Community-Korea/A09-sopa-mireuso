@@ -97,8 +97,8 @@ function Scene.create()
 	local function render(x: number, z: number, angle: number, wall: number?, lowered: boolean)
 		couch:PivotTo(CFrame.new(x, if lowered then -0.55 else 0, z) * CFrame.Angles(0, -angle, 0))
 		if wall ~= activeWall then
-			if activeWall then wallTops[activeWall].Color = RIM end
-			if wall then wallTops[wall].Color = Scene.colors[1] end
+			if activeWall and wallTops[activeWall] then wallTops[activeWall].Color = RIM end
+			if wall and wallTops[wall] then wallTops[wall].Color = Scene.colors[1] end
 			activeWall = wall
 		end
 	end
