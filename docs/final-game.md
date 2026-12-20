@@ -1,6 +1,6 @@
 # 《소파 좀 돌려봐!》 최종 게임
 
-Roblox Studio에서 `SopaMireuso-Final.rbxl`을 열고 `F5`로 1인 개발 테스트를 시작합니다. 두 명이 따로 조작하려면 **Server & Clients**의 인원을 **2명**으로 맞추고 `F7`을 누릅니다. 대기실의 좌석, 준비, 출발 권한은 서버가 결정합니다. 게시된 경험에서는 두 사람이 같은 서버에 접속해야 출발할 수 있습니다.
+Roblox Studio에서 `SopaMireuso-Final-Media.rbxl`을 열고 `F5`로 1인 개발 테스트를 시작합니다. 두 명이 따로 조작하려면 **Server & Clients**의 인원을 **2명**으로 맞추고 `F7`을 누릅니다. 대기실의 좌석, 준비, 출발 권한은 서버가 결정합니다. 게시된 체험에서는 두 사람이 같은 서버에 접속해야 출발할 수 있습니다.
 
 | 단계 | 조작 |
 | --- | --- |
@@ -19,14 +19,20 @@ Roblox Studio에서 `SopaMireuso-Final.rbxl`을 열고 `F5`로 1인 개발 테�
 
 ## 에셋과 조정
 
-- 시작 화면과 챌린지 UI는 첨부된 UI 팩의 레이아웃, 로비, 결과, 3D 디오라마를 사용합니다. 키 아트와 로고 원본은 `assets/final/ui`에 있습니다. 선택적으로 팀 경험에 이미지 에셋을 업로드한 뒤 `srcfinal/interface/ArtIds.luau`의 `KeyArt`와 `Logo`를 설정합니다.
+- 시작 화면 키 아트와 로고는 `srcfinal/interface/ArtIds.luau`에 등록된 **이미지** ID를 사용합니다. 원본은 `assets/final/ui`에 있습니다.
 - 마지막 공사장의 바람 배율은 1.83입니다. 바람자루, 카툰 선, 입자는 실제 외력과 같은 방향과 세기를 사용합니다. 구간 경계에서 바람 선과 적용 힘이 함께 약해집니다.
-- 팀 바람 음원이 등록되기 전에는 Roblox 내장 바람 계열 음원을 사용합니다. 바람 세기가 올라가면 음량과 재생 속도가 함께 올라갑니다. 제공된 WAV를 사용하려면 팀 계정에서 업로드하고 대상 경험에 권한을 부여해야 합니다. [오디오 등록 안내](./story-mode.md#오디오-업로드)
+- 음원 33개의 Roblox ID는 `srcstory/audio/AssetIds.luau`에서 WAV 파일명과 대응합니다. `sofa_bump_soft_a`는 검증된 `97062216564150`을 사용합니다. 기존 효과음 큐와 환경음·BGM 루프가 이 설정을 참조합니다.
+
+Studio 0.751 로컬 클라이언트에서 음원 33개의 로드와 재생 시간 진행을 확인했습니다. 기존 믹서를 통해 바람·공사장·사다리차 루프, 시작 화면 BGM, 배송 성공·계약 취소 효과음을 재생했습니다. 시작 화면의 키 아트와 로고는 모두 실제 이미지로 표시됐습니다.
+
+## 비공개 게시 후 에셋 권한 확인
+
+현재 적용본은 로컬 Studio 플레이스입니다. 비공개 체험을 만든 뒤 Creator Dashboard의 해당 체험에서 **Configurations → Permissions**를 엽니다. 필요한 제한 에셋이 빠져 있으면 에셋의 **Permissions → Experiences → Add experiences**에서 대상 체험의 **Universe ID**로 사용 권한을 부여합니다. 게시된 플레이스에 접속해 시작 화면 이미지와 음원이 표시·재생되는지 확인합니다. [Roblox 에셋 권한 안내](https://create.roblox.com/docs/projects/assets/privacy)
 
 ## 빌드와 자동 검증
 
 ~~~sh
-rojo build final.project.json -o SopaMireuso-Final.rbxl
+rojo build final.project.json -o SopaMireuso-Final-Media.rbxl
 rojo build tests/final.integration.project.json -o build/FinalIntegration.rbxl
 luau tests/final-challenge.luau
 luau tests/carry25d-physics.luau

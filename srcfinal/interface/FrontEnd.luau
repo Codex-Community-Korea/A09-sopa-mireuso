@@ -136,12 +136,12 @@ function FrontEnd.mount(playerGui: PlayerGui, options: Options?): Handle
 	local function connectArtwork(img: ImageLabel, id: (string | number)?, hide: { GuiObject })
 		local uri = assetUri(id)
 		if not uri then return end
-		img.ImageTransparency = 1
+		-- Keep the image drawable while Roblox prepares its texture.
+		img.ImageTransparency = 0
 		img.Image = uri
 		img.Visible = true
 		local function reveal()
 			if destroyed or not img.IsLoaded then return end
-			img.ImageTransparency = 0
 			for _, object in hide do object.Visible = false end
 		end
 		remember(img:GetPropertyChangedSignal("IsLoaded"):Connect(reveal))
