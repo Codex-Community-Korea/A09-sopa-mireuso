@@ -8,6 +8,26 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 3D 물리 협동 버전
+
+[SopaMireuso3D.rbxl](./SopaMireuso3D.rbxl)을 Roblox Studio에서 열고, 테스트 모드를 **Server & Clients**, 플레이어 수를 **2**로 설정한 뒤 `F7`을 누릅니다. 각 클라이언트 창에서 자기 캐릭터를 조작합니다. 둘이 직접 점프 타이밍을 맞춰 보려면 두 기기에서 같은 비공개 테스트 경험에 접속하세요. [Studio 멀티 클라이언트 테스트 안내](https://create.roblox.com/docs/studio/testing-modes#multi-client-simulation)
+
+| 조작 | 키 |
+| --- | --- |
+| 캐릭터 이동과 카메라 | `WASD`, 기본 Roblox 카메라 |
+| 가까운 소파 손잡이 잡기·놓기 | `E` |
+| 각자 점프 | `Space` |
+| 트럭으로 돌아가기 | `R` |
+
+각자 주황과 초록 손잡이 하나씩을 잡으세요. 한 사람이 앞서면 소파와 동료가 당겨집니다. 문턱에서 두 사람이 앞으로 걸으며 거의 동시에 점프하면 소파가 더 높이 뜹니다. 상자와 팔레트, 경사로를 넘어 소파를 거실 러그에 맞춘 뒤 손잡이를 모두 놓으세요.
+
+```sh
+rojo build carry3d.project.json -o SopaMireuso3D.rbxl
+luau tests/carry3d.luau
+```
+
+[3D 구현과 테스트 기록](./docs/carry3d.md)
+
 ## 《소파 좀 돌려봐!》
 
 한 키보드를 나눠 쓰는 2인 협동 배송 코미디입니다. 소파 미르소 이삿짐센터 직원이 되어 트럭에서 소파를 내리고, 상자 복도와 현관을 통과해 고객의 거실에 배치하세요.

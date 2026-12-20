@@ -1,0 +1,17 @@
+{
+  "name": "SopaMireuso3DIntegration",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "CarryShared": { "$path": "../src3d/shared" } },
+    "ServerScriptService": {
+      "CarryServer": { "$path": "../src3d/server" },
+      "DeliverySmokeServer": { "$path": "carry3d-e2e/Smoke.server.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Delivery": { "$path": "../src3d/client/Delivery.client.luau" },
+        "DeliverySmokeClient": { "$path": "carry3d-e2e/Smoke.client.luau" }
+      }
+    }
+  }
+}

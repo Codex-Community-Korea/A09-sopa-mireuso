@@ -1,0 +1,16 @@
+{
+  "name": "SopaMireuso3D",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "CarryShared": { "$path": "src3d/shared" }
+    },
+    "ServerScriptService": {
+      "CarryServer": { "$path": "src3d/server" }
+    },
+    "StarterPlayer": {
+      "$properties": { "CameraMinZoomDistance": 5, "CameraMaxZoomDistance": 20 },
+      "StarterPlayerScripts": { "$path": "src3d/client" }
+    }
+  }
+}
