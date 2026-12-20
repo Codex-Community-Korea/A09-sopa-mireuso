@@ -46,6 +46,8 @@ local function exercise()
 	local state = Replicated:WaitForChild("TopdownRound", 25)
 	local world = workspace:WaitForChild("TopdownDelivery")
 	local course = world:WaitForChild("A09DeliveryCourse")
+	assert(not course:FindFirstChild("HomeCustomer", true) and world.IntroVisuals:FindFirstChild("AngryCustomer"),
+		"the house must be empty and the customer must stay at the truck")
 	local couch = world.DeliverySofa
 	local controls = ServerScripts.Carry25Server
 	local final = state:FindFirstChild("LobbyControl") ~= nil
@@ -134,14 +136,16 @@ local function exercise()
 			local cf = couch:GetPivot()
 			local heading = cf.RightVector
 			local pose = { x = cf.X, z = cf.Z, angle = math.atan2(heading.Z, heading.X) }
-			local first, second = driver.motion(pose, target, 3.83)
+			local strength = state:GetAttribute("WindStrength") or 0
+			local counter, lever = driver.wind(course, layout, pose, strength)
+			local first, second, arrived = driver.motion(pose, target, 3.83, counter, lever)
 			local moving = state:GetAttribute("LiftMoving") == true
-			wind = wind or (state:GetAttribute("WindStrength") or 0) > 0
+			wind = wind or strength > 0
 			lifted = lifted or moving
 			harness:Fire(first or ZERO, second or ZERO)
 			if target.board then
 				if lifted and not moving then break end
-			elseif (not first and (not target.waitFor or state:GetAttribute(target.waitFor .. "Clear"))) or not phase("active") then
+			elseif (arrived and (not target.waitFor or state:GetAttribute(target.waitFor .. "Clear"))) or not phase("active") then
 				break
 			end
 			if os.clock() - started > 20 then

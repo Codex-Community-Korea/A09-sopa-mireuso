@@ -48,7 +48,8 @@ local HAZARD_RISK = {
 	ShortcutRotor = 1.23, PivotColumn = 0.95, FinalRotor = 1.12, FinalShuttle = 1.05,
 	ShortcutDrop = 1.27, FinalDrop = 1.2,
 }
-local WIND_MULTIPLIER = 1.5
+-- Keep the wind effects and ambient audio on their existing intensity scale.
+local WIND_FEEDBACK_SCALE = 1 / 3
 local TRAVEL_SECONDS = 4.6
 
 function Gimmicks.create(course, layout, level, physics, cue, enhanced)
@@ -279,21 +280,22 @@ function Gimmicks.create(course, layout, level, physics, cue, enhanced)
 				local bands = spec.bands
 				local band = bands[#bands]
 				for _, candidate in bands do if time >= candidate.t then band = candidate end end
-				local force = layout.WorldVector(course, band.direction[1] * band.force, band.direction[2] * band.force)
-				local power = if enhanced and spec.id == "FinalWind" then 1.83 else WIND_MULTIPLIER
-				if binding.windEffect then binding.windEffect(epoch, force.x, force.z, band.force * power) end
+				local strength = band.force * spec.forceMultiplier
+				local force = layout.WorldVector(course, band.direction[1] * strength, band.direction[2] * strength)
+				local feedback = strength * WIND_FEEDBACK_SCALE
+				if binding.windEffect then binding.windEffect(epoch, force.x, force.z, feedback) end
 				for _, flag in binding.flags do
-					flag.model:PivotTo(flag.home * CFrame.Angles(0, -math.atan2(band.direction[2], band.direction[1]), math.sin(epoch * 11) * band.force * 0.006))
+					flag.model:PivotTo(flag.home * CFrame.Angles(0, -math.atan2(band.direction[2], band.direction[1]), math.sin(epoch * 11) * feedback * 0.004))
 				end
 				local area = spec.area
 				local edge = math.min(area.halfX - math.abs(p.X - area.x), area.halfZ - math.abs(p.Z - area.z))
 				if active and edge > 0 and band.force > 0 and not held then
-					local scale = power * math.clamp(edge / spec.edgeBlendStuds, 0, 1)
+					local scale = math.clamp(edge / spec.edgeBlendStuds, 0, 1)
 					local offset = spec.localOffset and spec.localOffset[1] or 0.8
 					local pose = round.pose
 					local point = { x = pose.x + offset * math.cos(pose.angle), z = pose.z + offset * math.sin(pose.angle) }
 					physics.applyForce(round, { x = force.x * scale, z = force.z * scale }, dt, point)
-					windActive, windStrength = true, math.max(windStrength, band.force * (if enhanced then scale else 1))
+					windActive, windStrength = true, math.max(windStrength, feedback * scale)
 				end
 			end
 		end

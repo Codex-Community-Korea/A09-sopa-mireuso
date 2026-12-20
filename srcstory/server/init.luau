@@ -44,6 +44,8 @@ function StoryCourse.create(scene, route, physics, cue, enhanced)
 	local entry = CFrame.lookAt(Vector3.new(0, 0, -25.5), Vector3.new(0, 0, -26.5))
 	local course = layout.Place(ServerStorage.CourseTemplate, entry, scene.world, true)
 	course.Name = "A09DeliveryCourse"
+	local homeCustomer = course:FindFirstChild("HomeCustomer", true)
+	if homeCustomer then homeCustomer:Destroy() end
 	local level = layout.PhysicsLevel(course)
 	level.start = route.start
 	local walls = table.clone(scene.walls)
