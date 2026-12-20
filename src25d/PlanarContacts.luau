@@ -4,7 +4,8 @@ export type Rect = { x: number, z: number, halfX: number, halfZ: number }
 export type Collider = { x: number, z: number, halfX: number, halfZ: number, vx: number, vz: number }
 export type Body = { x: number, z: number, c: number, s: number, halfLength: number, halfDepth: number, radius: number, footRadius: number }
 export type Velocity = { x: number, z: number, spin: number }
-export type Contact = { nx: number, nz: number, lever: number, limit: number, surface: number, wall: number }
+export type Contact = { nx: number, nz: number, lever: number, limit: number, surface: number, wall: number, sofa: boolean, gap: number, dt: number }
+export type Impact = { wall: number, speed: number, sofa: boolean, fresh: boolean }
 
 local Contacts = {}
 local MARGIN = 0.31
@@ -24,9 +25,9 @@ local function feature(x: number, z: number, c: number, s: number, hx: number, h
 end
 
 local function append(rows: { Contact }, nx: number, nz: number, lever: number, gap: number,
-	vx: number, vz: number, wall: number, dt: number)
+	vx: number, vz: number, wall: number, dt: number, sofa: boolean)
 	table.insert(rows, {
-		nx = nx, nz = nz, lever = lever, wall = wall,
+		nx = nx, nz = nz, lever = lever, wall = wall, sofa = sofa, gap = gap, dt = dt,
 		limit = math.min(8, (SKIN - gap) / dt), surface = vx * nx + vz * nz,
 	})
 end
@@ -60,11 +61,11 @@ local function box(rows: { Contact }, body: Body, wall: Rect, index: number, dt:
 	local low, high = math.max(a, u), math.min(b, v)
 	local center = -nz * body.x + nx * body.z
 	if high - low > 0.025 then
-		append(rows, nx, nz, (center - low) / body.radius, best, vx, vz, index, dt)
-		append(rows, nx, nz, (center - high) / body.radius, best, vx, vz, index, dt)
+		append(rows, nx, nz, (center - low) / body.radius, best, vx, vz, index, dt, true)
+		append(rows, nx, nz, (center - high) / body.radius, best, vx, vz, index, dt, true)
 	else
 		local tangent = math.clamp((low + high) / 2, a, b)
-		append(rows, nx, nz, (center - tangent) / body.radius, best, vx, vz, index, dt)
+		append(rows, nx, nz, (center - tangent) / body.radius, best, vx, vz, index, dt, true)
 	end
 end
 
@@ -95,7 +96,7 @@ local function gather(rows: { Contact }, body: Body, wall: Rect, index: number, 
 	box(rows, body, wall, index, dt, vx, vz)
 	for side = -1, 1, 2 do
 		local gap, nx, nz, lever = footGap(body, side, wall)
-		if gap <= MARGIN then append(rows, nx, nz, lever, gap, vx, vz, index, dt) end
+		if gap <= MARGIN then append(rows, nx, nz, lever, gap, vx, vz, index, dt, false) end
 	end
 end
 
@@ -123,8 +124,8 @@ end
 
 -- Project onto the contact half-spaces with nonnegative normal impulses.
 -- The spin coordinate is radius * angular velocity, so the lever has no length units.
-function Contacts.project(goal: Velocity, rows: { Contact }, movingSurfaces: boolean): (Velocity, number?)
-	if #rows == 0 then return goal, nil end
+function Contacts.project(goal: Velocity, rows: { Contact }, movingSurfaces: boolean): (Velocity, number?, Impact?)
+	if #rows == 0 then return goal, nil, nil end
 	local impulse = table.create(#rows, 0)
 	local x, z, spin = goal.x, goal.z, goal.spin
 	for _ = 1, 9 do
@@ -143,10 +144,22 @@ function Contacts.project(goal: Velocity, rows: { Contact }, movingSurfaces: boo
 		if largest < 0.00005 then break end
 	end
 	local wall, strongest = nil, 0.025
+	local impact: Impact? = nil
 	for index, strength in impulse do
-		if strength > strongest then wall, strongest = rows[index].wall, strength end
+		local row = rows[index]
+		if strength > strongest then wall, strongest = row.wall, strength end
+		if movingSurfaces and strength > 0.025 then
+			local closing = row.surface - (row.nx * goal.x + row.nz * goal.z + row.lever * goal.spin)
+			-- Report an imminent contact, using the normal speed before projection.
+			if closing > 0.2 and row.gap <= SKIN + closing * row.dt + 0.002 then
+				local fresh = row.gap > SKIN + 0.0001
+				if not impact or (fresh and not impact.fresh) or (fresh == impact.fresh and closing > impact.speed + 0.001) then
+					impact = { wall = row.wall, speed = closing, sofa = row.sofa, fresh = fresh }
+				end
+			end
+		end
 	end
-	return { x = x, z = z, spin = spin }, wall
+	return { x = x, z = z, spin = spin }, wall, impact
 end
 
 return Contacts

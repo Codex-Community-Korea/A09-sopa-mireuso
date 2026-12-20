@@ -42,9 +42,26 @@ local function label(parent: Instance, where: UDim2, size: UDim2, text: string, 
 end
 
 label(gui, UDim2.fromOffset(18, 11), UDim2.new(1, -160, 0, 35), "소파 좀 돌려봐!", 27, INK, true)
-local controlsLabel = label(gui, UDim2.fromOffset(20, 48), UDim2.new(1, -40, 0, 20), "", 13, MUTED, true)
+local controlsLabel = label(gui, UDim2.fromOffset(20, 48), UDim2.new(1, -246, 0, 20), "", 13, MUTED, true)
 local timer = label(gui, UDim2.new(1, -142, 0, 15), UDim2.fromOffset(122, 30), "00:00", 21, INK, true)
 timer.TextXAlignment = Enum.TextXAlignment.Right
+
+local damagePanel = Instance.new("Frame")
+damagePanel.Name, damagePanel.BackgroundColor3 = "ContractStatus", CREAM
+damagePanel.Position, damagePanel.Size = UDim2.new(1, -225, 0, 50), UDim2.fromOffset(206, 65)
+damagePanel.Parent = gui
+round(damagePanel, 10)
+local progress = label(damagePanel, UDim2.fromOffset(11, 5), UDim2.new(1, -22, 0, 20), "계약 확인", 14, INK, true)
+local damageCaption = label(damagePanel, UDim2.fromOffset(11, 25), UDim2.new(1, -22, 0, 17), "", 12, MUTED, true)
+local damageTrack = Instance.new("Frame")
+damageTrack.BackgroundColor3 = Color3.fromRGB(218, 221, 211)
+damageTrack.Position, damageTrack.Size = UDim2.new(0, 11, 1, -16), UDim2.new(1, -22, 0, 7)
+damageTrack.Parent = damagePanel
+round(damageTrack, 4)
+local damageFill = Instance.new("Frame")
+damageFill.Name, damageFill.Size, damageFill.Parent = "DamageFill", UDim2.fromScale(0, 1), damageTrack
+damageFill.BackgroundColor3, damageFill.BorderSizePixel = TEAL, 0
+round(damageFill, 4)
 
 local footer = Instance.new("Frame")
 footer.Name, footer.BackgroundColor3 = "DeliveryFeedback", CREAM
@@ -58,6 +75,24 @@ local hint = label(footer, UDim2.fromOffset(13, 32), UDim2.new(1, -26, 0, 20), "
 local badgeA = label(footer, UDim2.fromOffset(13, 58), UDim2.new(0.5, -20, 0, 21), "", 14, CORAL, true)
 local badgeB = label(footer, UDim2.new(0.5, 0, 0, 58), UDim2.new(0.5, -13, 0, 21), "", 14, TEAL, true)
 
+local reply = Instance.new("TextButton")
+reply.Name, reply.Text, reply.Font = "ContractAction", "E 계약 수락", Enum.Font.GothamBold
+reply.TextSize, reply.TextColor3, reply.BackgroundColor3 = 14, Color3.fromRGB(255, 250, 239), TEAL
+reply.AnchorPoint, reply.Position, reply.Size = Vector2.new(1, 0), UDim2.new(1, -11, 0, 8), UDim2.fromOffset(120, 32)
+reply.Parent = footer
+round(reply, 8)
+
+local dialogue = Instance.new("Frame")
+dialogue.Name, dialogue.BackgroundColor3 = "CustomerDialogue", INK
+dialogue.AnchorPoint, dialogue.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -113)
+dialogue.Size, dialogue.Parent = UDim2.new(1, -36, 0, 70), gui
+local dialogueBound = Instance.new("UISizeConstraint")
+dialogueBound.MaxSize, dialogueBound.Parent = Vector2.new(650, 70), dialogue
+round(dialogue, 13)
+label(dialogue, UDim2.fromOffset(13, 7), UDim2.new(1, -26, 0, 20), "고객님", 14, Color3.fromRGB(255, 190, 132), true)
+local line = label(dialogue, UDim2.fromOffset(13, 27), UDim2.new(1, -26, 0, 32), "", 15, CREAM, true)
+line.TextWrapped, line.TextTruncate = true, Enum.TextTruncate.None
+
 local key = Enum.KeyCode
 local pressed: { [Enum.KeyCode]: boolean? } = {}
 local function seated(): boolean
@@ -69,7 +104,7 @@ local function axis(positive: Enum.KeyCode, negative: Enum.KeyCode): number
 end
 
 local function send()
-	if not seated() then return end
+	if not seated() or state:GetAttribute("Phase") ~= "active" then return end
 	local ax, az = axis(key.D, key.A), axis(key.S, key.W)
 	local bx, bz = axis(key.Right, key.Left), axis(key.Down, key.Up)
 	if state:GetAttribute("Solo") then
@@ -78,6 +113,13 @@ local function send()
 		controls:FireServer("Move", math.clamp(ax + bx, -1, 1), math.clamp(az + bz, -1, 1))
 	end
 end
+
+reply.Activated:Connect(function()
+	local phase = state:GetAttribute("Phase")
+	if not seated() then return end
+	if phase == "briefing" then controls:FireServer("Accept") end
+	if phase == "failed" then controls:FireServer("Restart") end
+end)
 
 local function clear()
 	table.clear(pressed)
@@ -96,22 +138,26 @@ local function inputAction(_: string, inputState: Enum.UserInputState, input: In
 		if inputState == Enum.UserInputState.Begin then controls:FireServer("Restart") end
 		return Enum.ContextActionResult.Sink
 	end
-	if state:GetAttribute("Mode") == "complete" then return Enum.ContextActionResult.Pass end
+	local phase = state:GetAttribute("Phase")
+	if input.KeyCode == key.E then
+		if phase == "briefing" and inputState == Enum.UserInputState.Begin then controls:FireServer("Accept") end
+		return Enum.ContextActionResult.Sink
+	end
+	if phase == "delivered" then return Enum.ContextActionResult.Pass end
+	if phase ~= "active" then return Enum.ContextActionResult.Sink end
 	if inputState == Enum.UserInputState.Begin then pressed[input.KeyCode] = true; send() end
 	return Enum.ContextActionResult.Sink
 end
 
 ContextActionService:BindActionAtPriority("CarryTopdown", inputAction, false, Enum.ContextActionPriority.High.Value,
-	key.W, key.A, key.S, key.D, key.Up, key.Left, key.Down, key.Right, key.R)
+	key.W, key.A, key.S, key.D, key.Up, key.Left, key.Down, key.Right, key.R, key.E)
 UserInputService.WindowFocusReleased:Connect(clear)
 UserInputService.TextBoxFocused:Connect(clear)
 GuiService.MenuOpened:Connect(clear)
 state:GetAttributeChangedSignal("Solo"):Connect(clear)
 state:GetAttributeChangedSignal("Seat1"):Connect(clear)
 state:GetAttributeChangedSignal("Seat2"):Connect(clear)
-state:GetAttributeChangedSignal("Mode"):Connect(function()
-	if state:GetAttribute("Mode") == "complete" then clear() end
-end)
+state:GetAttributeChangedSignal("Phase"):Connect(clear)
 
 local function arrow(x: number, z: number): string
 	if x == 0 and z == 0 then return "대기" end
@@ -129,12 +175,25 @@ end
 
 local function feedback()
 	local mode = state:GetAttribute("Mode")
+	local phase = state:GetAttribute("Phase")
 	local anchor = state:GetAttribute("Anchor")
+	local damage = state:GetAttribute("Damage") or 0
+	local limit = state:GetAttribute("DamageLimit") or 30
+	local delta = state:GetAttribute("DamageDelta") or 0
+	local readyA, readyB = state:GetAttribute("ReadyA") == true, state:GetAttribute("ReadyB") == true
+	local accepted = if state:GetAttribute("Seat1") == player.UserId then readyA else readyB
 	local title, instruction = "두 사람이 같은 방향으로", "오른쪽으로 함께 밀어 회전 표시까지 가세요."
-	if mode == "waiting" then
+	if phase == "briefing" then
+		title = "배송 계약"
+		instruction = if state:GetAttribute("Solo") then string.format("파손률 %.0f%% 초과 시 계약 취소 · E로 운반 시작", limit)
+			else string.format("파손률 %.0f%% 초과 시 계약 취소 · 두 사람 모두 E", limit)
+	elseif phase == "failed" then
+		title = "계약 취소"
+		instruction = string.format("파손률 %.1f%%가 한도 %.0f%%를 넘었어요. R로 다시 도전하세요.", damage, limit)
+	elseif mode == "waiting" then
 		title, instruction = "동료를 기다리는 중", "두 손잡이에 플레이어가 준비되면 운반을 시작합니다."
 	elseif mode == "complete" then
-		title, instruction = "배송 완료!", string.format("충돌 %d회 · R로 트럭에서 다시 시작", state:GetAttribute("Bumps") or 0)
+		title, instruction = "배송 완료!", string.format("파손 %.1f%% · R로 트럭에서 다시 시작", damage)
 	elseif mode == "blocked" then
 		title, instruction = "쿵! 벽은 배송 목록에 없어요.", "같이 물러서거나 한 사람이 키를 놓아 각도를 바꿔요."
 	elseif mode == "slide" then
@@ -154,28 +213,46 @@ local function feedback()
 		end
 	end
 	local vote = state:GetAttribute("ResetVote") or 0
-	if vote ~= 0 and mode ~= "complete" then instruction = "재시작 요청 · 동료도 R을 누르면 트럭으로 돌아갑니다." end
+	if vote ~= 0 and phase == "active" then instruction = "재시작 요청 · 동료도 R을 누르면 트럭으로 돌아갑니다." end
 	headline.Text, hint.Text = title, instruction
-	headline.TextColor3 = if mode == "blocked" or mode == "slide" then CORAL elseif mode == "complete" then TEAL else INK
+	headline.TextColor3 = if mode == "blocked" or mode == "slide" or phase == "failed" then CORAL elseif mode == "complete" then TEAL else INK
+	reply.Visible = seated() and (phase == "briefing" or phase == "failed")
+	reply.Text = if phase == "failed" then "R 다시 도전" elseif accepted then "수락 완료" else "E 계약 수락"
+	reply.BackgroundColor3 = if phase == "failed" then CORAL else TEAL
 	controlsLabel.Text = if state:GetAttribute("Solo") then "1인 테스트   WASD 내 손잡이 · 방향키 반대쪽 · R 재시작"
 		else "WASD / 방향키 이동   ·   R 재시작"
-	badgeA.Text = string.format("A  %s  ·  %s", ownership(1), arrow(state:GetAttribute("AX") or 0, state:GetAttribute("AZ") or 0))
-	badgeB.Text = string.format("B  %s  ·  %s", ownership(2), arrow(state:GetAttribute("BX") or 0, state:GetAttribute("BZ") or 0))
+	local a = if phase == "briefing" then (if readyA then "수락" else "대기") else arrow(state:GetAttribute("AX") or 0, state:GetAttribute("AZ") or 0)
+	local b = if phase == "briefing" then (if readyB or (state:GetAttribute("Solo") and accepted) then "수락" else "대기") else arrow(state:GetAttribute("BX") or 0, state:GetAttribute("BZ") or 0)
+	badgeA.Text, badgeB.Text = string.format("A  %s  ·  %s", ownership(1), a), string.format("B  %s  ·  %s", ownership(2), b)
 	local seconds = math.floor(state:GetAttribute("Elapsed") or 0)
 	timer.Text = string.format("%02d:%02d", seconds // 60, seconds % 60)
+	progress.Text = tostring(state:GetAttribute("Progress") or "계약 확인")
+	damageCaption.Text = string.format("파손 %.1f%% / %.0f%%%s", damage, limit, if delta > 0 then string.format("  +%.1f", delta) else "")
+	damageFill.Size = UDim2.fromScale(math.clamp(damage / limit, 0, 1), 1)
+	damageFill.BackgroundColor3 = if damage >= limit * 0.8 then CORAL else TEAL
+	local customer = tostring(state:GetAttribute("CustomerLine") or "")
+	line.Text, dialogue.Visible = customer, customer ~= ""
 end
 
 local cameraDirection = Vector3.new(0, 1, 0.31).Unit
 local sendAt = 0
+local cameraFocus: Vector3? = nil
+local cameraDistance: number? = nil
 RunService:BindToRenderStep("CarryTopdownCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local camera = workspace.CurrentCamera
 	if camera and camera.ViewportSize.Y > 0 and camera.ViewportSize.X > 0 then
 		local viewport = camera.ViewportSize
-		local vertical = math.max(route.view.depth / 0.68, route.view.width / (0.84 * viewport.X / viewport.Y))
-		local focus = Vector3.new(route.view.x, 0, route.view.z + 0.28)
+		local view = if state:GetAttribute("Phase") == "briefing" then route.intro.view else route.view
+		local vertical = math.max(view.depth / 0.68, view.width / (0.84 * viewport.X / viewport.Y))
+		local focus = Vector3.new(view.x, 0, view.z + 0.28)
 		local distance = vertical / (2 * math.tan(math.rad(25 / 2)))
+		local ease = 1 - math.exp(-5.2 * dt)
+		local nextFocus = if cameraFocus then cameraFocus:Lerp(focus, ease) else focus
+		local nextDistance = if cameraDistance then cameraDistance + (distance - cameraDistance) * ease else distance
+		cameraFocus, cameraDistance = nextFocus, nextDistance
 		camera.CameraType, camera.FieldOfView = Enum.CameraType.Scriptable, 25
-		camera.CFrame, camera.Focus = CFrame.lookAt(focus + cameraDirection * distance, focus), CFrame.new(focus)
+		camera.CFrame = CFrame.lookAt(nextFocus + cameraDirection * nextDistance, nextFocus)
+		camera.Focus = CFrame.new(nextFocus)
 	end
 	sendAt += dt
 	if sendAt >= 0.18 then

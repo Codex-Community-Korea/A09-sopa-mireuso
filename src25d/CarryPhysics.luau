@@ -13,9 +13,10 @@ export type Level = {
 	goalAngle: number,
 }
 export type Mode = "idle" | "hold" | "move" | "turn" | "steer" | "slide" | "blocked" | "complete"
+export type Impact = { wall: number, speed: number, sofa: boolean, fresh: boolean, x: number, z: number }
 export type Round = {
 	pose: Pose, mode: Mode, anchor: number?, wall: number?, elapsed: number, bumps: number,
-	drift: Contacts.Velocity, radius: number, started: boolean,
+	drift: Contacts.Velocity, radius: number, started: boolean, impact: Impact?,
 }
 
 local Physics = {}
@@ -154,6 +155,7 @@ local function classify(distance: number, turn: number, driven: boolean, wall: n
 end
 
 function Physics.step(round: Round, level: Level, first: Vector, second: Vector, dt: number, movers: { Contacts.Collider }?)
+	round.impact = nil
 	if round.mode == "complete" or not finite(dt) or dt <= 0 then return end
 	local ax, az, aw = wants(first)
 	local bx, bz, bw = wants(second)
@@ -173,7 +175,11 @@ function Physics.step(round: Round, level: Level, first: Vector, second: Vector,
 		local total = if carried then { x = drive.x + drift.x * decay, z = drive.z + drift.z * decay, spin = drive.spin + drift.spin * decay } else drive
 		if not driven and not carried and not moving then break end
 		local rows = Contacts.gather(shape(pose, level), level.walls, moving, elapsed, h)
-		local velocity, wall = Contacts.project(total, rows, true)
+		local velocity, wall, impact = Contacts.project(total, rows, true)
+		local previous = round.impact
+		if impact and (not previous or (impact.fresh and not previous.fresh) or (impact.fresh == previous.fresh and impact.speed > previous.speed + 0.001)) then
+			round.impact = { wall = impact.wall, speed = impact.speed, sofa = impact.sofa, fresh = impact.fresh, x = pose.x, z = pose.z }
+		end
 		if carried or moving then
 			local motorOnly = Contacts.project(drive, rows, false)
 			-- Store external momentum and moving-surface reaction without storing the motors' own wall reaction.

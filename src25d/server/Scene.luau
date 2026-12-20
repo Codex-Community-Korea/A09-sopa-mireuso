@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local shared = ReplicatedStorage:WaitForChild("Carry25Rules")
 local Route = require(shared.Route)
+local IntroVisuals = require(script.Parent.IntroVisuals)
 
 local Scene = {}
 Scene.colors = { Color3.fromRGB(201, 73, 50), Color3.fromRGB(18, 131, 109) }
@@ -52,8 +53,13 @@ function Scene.create()
 	end
 	local wallTops: { Part } = {}
 	for index, area in Route.walls do
-		block(world, "Wall", Vector3.new(area.halfX * 2, 1.65, area.halfZ * 2), CFrame.new(area.x, 0.825, area.z), INK, true)
-		wallTops[index] = block(world, "Wall cap", Vector3.new(area.halfX * 2, 0.11, area.halfZ * 2), CFrame.new(area.x, 1.66, area.z), RIM, false)
+		local dock = index == Route.intro.dockStop
+		local height = if dock then 0.34 else 1.65
+		local wall = block(world, if dock then "Loading stop" else "Wall", Vector3.new(area.halfX * 2, height, area.halfZ * 2), CFrame.new(area.x, height / 2, area.z), INK, true)
+		wall:SetAttribute("CollisionWallIndex", index)
+		local cap = block(world, "Wall cap", Vector3.new(area.halfX * 2, 0.11, area.halfZ * 2), CFrame.new(area.x, height + 0.01, area.z), if dock then Color3.fromRGB(196, 142, 69) else RIM, false)
+		wallTops[index] = cap
+		cap:SetAttribute("FloorStop", dock)
 	end
 	local goal = Route.goal
 	block(world, "Delivery rug", Vector3.new(goal.halfX * 2, 0.036, goal.halfZ * 2), CFrame.new(goal.x, 0.02, goal.z), Color3.fromRGB(164, 214, 193), false)
@@ -93,16 +99,20 @@ function Scene.create()
 		end
 		grips[slot] = hands
 	end
+	local setDamage = IntroVisuals.create(world, couch)
 	local activeWall: number? = nil
 	local function render(x: number, z: number, angle: number, wall: number?, lowered: boolean)
 		couch:PivotTo(CFrame.new(x, if lowered then -0.55 else 0, z) * CFrame.Angles(0, -angle, 0))
 		if wall ~= activeWall then
-			if activeWall and wallTops[activeWall] then wallTops[activeWall].Color = RIM end
+			if activeWall and wallTops[activeWall] then
+				local cap = wallTops[activeWall]
+				cap.Color = if cap:GetAttribute("FloorStop") then Color3.fromRGB(196, 142, 69) else RIM
+			end
 			if wall and wallTops[wall] then wallTops[wall].Color = Scene.colors[1] end
 			activeWall = wall
 		end
 	end
-	return { world = world, model = couch, grips = grips, render = render }
+	return { world = world, model = couch, grips = grips, render = render, damage = setDamage }
 end
 
 return Scene

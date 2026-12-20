@@ -7,7 +7,15 @@
         "$className": "Folder",
         "CarryPhysics": { "$path": "src25d/CarryPhysics.luau" },
         "PlanarContacts": { "$path": "src25d/PlanarContacts.luau" },
+        "Contract": { "$path": "src25d/Contract.luau" },
         "Route": { "$path": "src25d/Route.luau" }
+      }
+    },
+    "ServerStorage": {
+      "A09Visuals": {
+        "$className": "Folder",
+        "Base": { "$path": "assets/visual/A09-Visual-Assets" },
+        "Addons": { "$path": "assets/visual/A09-Visual-Addons" }
       }
     },
     "ServerScriptService": { "Carry25Server": { "$path": "src25d/server" } },

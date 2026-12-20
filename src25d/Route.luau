@@ -12,6 +12,11 @@ return {
 	goalAngle = -math.pi / 2,
 	turnMarker = { x = 2.83, z = 0 },
 	view = { x = -4.98, z = -11.3, width = 26.1, depth = 30.2 },
+	intro = {
+		ramp = { x = -18.10, z = 0 }, customer = { x = -13.3, z = -5.1 },
+		view = { x = -19.3, z = -0.7, width = 25, depth = 14 }, dockStop = 1,
+	},
+	corner = { nearX = -2.65, upperZ = -8.25, lowerZ = 3.35, impactRisk = 0.82 },
 	floors = {
 		rect(-17.2, -3.2, -2.65, 3.2), rect(-2.65, -7.8, 7.25, 3.2),
 		rect(-2.65, -15.5, 2.65, -7.8), rect(-4.9, -25.5, 4.9, -15.5),

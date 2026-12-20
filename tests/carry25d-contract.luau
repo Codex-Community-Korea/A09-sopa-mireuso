@@ -1,0 +1,70 @@
+--!strict
+
+local Contract = require("../src25d/Contract")
+local Physics = require("../src25d/CarryPhysics")
+local route = require("../src25d/Route")
+local right = { x = 1, z = 0 }
+local hit = { wall = 12, sofa = true, fresh = true, speed = 6.2 }
+local state = Contract.new()
+
+Contract.observe(state, hit, 0, 0.82, true, 0.5)
+assert(state.phase == "briefing" and state.damage == 0 and not state.cornerSpoken)
+Contract.accept(state)
+local tap = table.clone(hit)
+tap.speed = 0.7
+Contract.observe(state, tap, 1, 0.82, true, 0.5)
+assert(state.damage == 0 and state.cornerSpoken and state.cornerUntil > 4)
+local firstLine = state.cornerUntil
+Contract.observe(state, hit, 2, 0.82, true, 0.5)
+assert(state.damage > 50 and state.damage < 90 and state.cornerUntil == firstLine)
+local firstDamage = state.damage
+for index = 1, 30 do Contract.observe(state, hit, 2 + index / 60, 0.82, true, 0.5) end
+assert(state.damage == firstDamage, "sustained wall pressure must not multiply the first hit")
+local rest = table.clone(hit)
+rest.fresh = false
+Contract.observe(state, rest, 3, 0.82, true, 0.5)
+assert(state.damage == firstDamage, "holding the same position then repressing should not be a fresh collision")
+Contract.observe(state, hit, 4, 0.82, true, 0.5)
+assert(state.damage == firstDamage * 2)
+print("PASS contract gate, once-only corner line, gentle contact, hit deduplication and a fresh reimpact")
+
+local function damageAt(risk: number, sample: number, sofa: boolean): number
+	local nextState = Contract.new()
+	Contract.accept(nextState)
+	Contract.observe(nextState, { wall = 1, sofa = sofa, fresh = true, speed = 6.2 }, 1, risk, false, sample)
+	return nextState.damage
+end
+
+assert(damageAt(1.3, 0.5, true) > damageAt(0.82, 0.5, true))
+assert(damageAt(1, 0.5, false) < damageAt(1, 0.5, true))
+local low, high = damageAt(1, 0, true), damageAt(1, 1, true)
+assert(high > low and high / low < 1.2)
+state.damage = Contract.limit - damageAt(0.82, 0.5, true)
+Contract.observe(state, hit, 5, 0.82, true, 0.5)
+assert(state.damage == Contract.limit and state.phase == "active")
+Contract.observe(state, hit, 6, 0.82, true, 0.5)
+assert(state.phase == "failed" and state.damage > Contract.limit)
+Contract.deliver(state)
+Contract.accept(state)
+assert(state.phase == "failed")
+state = Contract.new()
+assert(state.phase == "briefing" and state.damage == 0 and not state.cornerSpoken)
+Contract.accept(state)
+Contract.deliver(state)
+assert(state.phase == "delivered")
+print("PASS risk scaling, limited variation, strict damage cap, failure priority, and retry")
+
+local round = Physics.new(route)
+local fresh = nil
+for _ = 1, 190 do
+	Physics.step(round, route, right, right, 1 / 60)
+	if round.impact and round.impact.fresh then fresh = round.impact end
+end
+assert(fresh and fresh.wall == 12 and math.abs(fresh.speed - 6.2) < 0.08 and fresh.x > route.corner.nearX)
+assert(round.impact and not round.impact.fresh)
+local event = assert(fresh)
+state = Contract.new()
+Contract.accept(state)
+Contract.observe(state, event, 1, route.corner.impactRisk, true, 0.5)
+assert(state.damage > 0 and state.cornerSpoken)
+print("PASS scored damage uses measured pre-projection wall impact speed")

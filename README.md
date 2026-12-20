@@ -8,6 +8,21 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 2.5D 시작 구간과 배송 계약
+
+[SopaMireuso25D-Contract.rbxl](./SopaMireuso25D-Contract.rbxl)을 Roblox Studio에서 엽니다. 트럭 하차 구역에서 고객의 안내를 듣고 `E`를 눌러 계약을 수락하세요. 파손률이 **30%를 초과**하면 계약이 취소됩니다. `R`로 트럭에 돌아가 새 계약을 시작할 수 있습니다.
+
+- **1인 개발 테스트** (`F5`)에서는 `WASD`가 내 손잡이, 방향키가 반대편 손잡이입니다.
+- **2인 테스트** (**Server & Clients**, **2명**, `F7`)에서는 두 사람 모두 `E`로 수락한 뒤 각자의 `WASD` 또는 방향키로 운반합니다.
+- 첫 코너에서 A가 키를 놓고 B만 위쪽으로 밀면 소파가 세로로 돕니다. 둘이 함께 위로 밀어 거실에 배치하세요.
+
+```sh
+rojo build carry25d.project.json -o SopaMireuso25D-Contract.rbxl
+luau tests/carry25d-contract.luau
+```
+
+[에셋 통합과 시작 구간 검증 기록](./docs/carry25d-contract.md) · [기존 물리판 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-physics)
+
 ## 2.5D 평면 물리 개선판
 
 [SopaMireuso25D-Physics.rbxl](./SopaMireuso25D-Physics.rbxl)을 Roblox Studio에서 엽니다. 두 캐릭터가 낸 이동 의도를 일정한 간격 안에서 결합합니다. 서로 다른 방향으로 밀면서 소파를 돌릴 수 있고, 한 사람이 멈추면 그 캐릭터의 발 위치를 중심으로 회전합니다. 벽에 닿아도 통로 방향으로 밀면 움직임이 이어집니다.
@@ -16,12 +31,7 @@
 - **2인 테스트** (**Server & Clients**, **2명**, `F7`)에서는 각 클라이언트에서 `WASD` 또는 방향키를 사용합니다. `R`은 재시작입니다.
 - 코너에서 한 사람이 키를 놓고 다른 사람이 위쪽으로 밀어 소파를 세로로 맞춘 뒤, 둘이 초록 배송 구역까지 이동하세요.
 
-```sh
-rojo build carry25d.project.json -o SopaMireuso25D-Physics.rbxl
-luau tests/carry25d-physics.luau
-```
-
-[물리 모델 비교·검증 기록](./docs/carry25d-physics.md) · [기존 2.5D 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-carry)
+[물리 모델 비교·검증 기록](./docs/carry25d-physics.md) · [기존 물리판 소스와 빌드 방법](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-physics) · [기존 2.5D 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-carry)
 
 ## 2.5D 협동 배송판
 

@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local shared = ReplicatedStorage:WaitForChild("Carry25Rules")
 local Physics = require(shared.CarryPhysics)
 local Route = require(shared.Route)
+local Contract = require(shared.Contract)
 local Scene = require(script.Scene)
 local Actors = require(script.Actors)
 local scene = Scene.create()
@@ -27,9 +28,12 @@ local waiting: { Player } = {}
 local actors: { [number]: Actors.Carrier? } = {}
 local samples = { { value = ZERO, at = 0 }, { value = ZERO, at = 0 } }
 local votes: { [number]: number? } = {}
+local accepted: { [number]: boolean? } = {}
 local solo = false
 local proxy: Model? = nil
 local round = Physics.new(Route)
+local contract = Contract.new()
+local random = Random.new()
 local lastPose: Physics.Pose? = nil
 local lastWall: number? = nil
 local lastComplete = false
@@ -75,6 +79,7 @@ local function updateRoster()
 		local player = slots[slot]
 		set("Seat" .. slot, if player then player.UserId else 0)
 	end
+	if contract.phase == "briefing" then table.clear(accepted) end
 	clearControls()
 end
 
@@ -103,7 +108,7 @@ end)
 for _, player in Players:GetPlayers() do join(player) end
 
 local function reconcile()
-	if round.mode == "complete" then return end
+	if contract.phase == "delivered" then return end
 	local source = slots[1] or slots[2]
 	if solo and not proxy and source and source.Character and source.Character:FindFirstChild("Head") then
 		proxy = Actors.partner(source.Character, scene.world)
@@ -126,7 +131,10 @@ end
 
 local function reset()
 	clearControls()
+	table.clear(accepted)
 	round = Physics.new(Route)
+	contract = Contract.new()
+	scene.damage(0)
 	reconcile()
 end
 
@@ -142,13 +150,15 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 	if not slot then return end
 	local now = os.clock()
 	if action == "Restart" then
-		if solo or round.mode == "complete" then
+		if solo or contract.phase == "delivered" or contract.phase == "failed" or contract.phase == "briefing" then
 			reset()
 		else
 			votes[slot] = now + 5
 			if (votes[3 - slot] or 0) > now then reset() end
 		end
-	elseif action == "Move" and round.mode ~= "complete" then
+	elseif action == "Accept" and contract.phase == "briefing" then
+		accepted[slot] = true
+	elseif action == "Move" and contract.phase == "active" then
 		local dx, dz = axis(x), axis(z)
 		if dx == nil or dz == nil then return end
 		samples[slot].value, samples[slot].at = { x = dx, z = dz }, now
@@ -162,7 +172,7 @@ end)
 local push = Instance.new("BindableEvent")
 push.Name = "ApplyPlanarImpulse"
 push.Event:Connect(function(impulse, worldPoint)
-	if typeof(impulse) ~= "Vector2" then return end
+	if typeof(impulse) ~= "Vector2" or contract.phase ~= "active" then return end
 	local point = if typeof(worldPoint) == "Vector2" then { x = worldPoint.X, z = worldPoint.Y } else nil
 	Physics.applyImpulse(round, { x = impulse.X, z = impulse.Y }, point)
 end)
@@ -174,6 +184,10 @@ local function current(slot: number, now: number): Physics.Vector
 end
 
 scene.render(round.pose.x, round.pose.z, round.pose.angle, nil, false)
+set("Phase", "briefing")
+set("Damage", 0)
+set("DamageLimit", Contract.limit / 10)
+set("CustomerLine", Contract.introLine)
 state.Parent = ReplicatedStorage
 
 local pending = 0
@@ -186,9 +200,23 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	local ready = actors[1] ~= nil and actors[2] ~= nil
 	local first, second = current(1, now), current(2, now)
-	if ready then Physics.step(round, Route, first, second, frameTime) end
+	if ready and contract.phase == "briefing" and (if solo then accepted[1] or accepted[2] else accepted[1] and accepted[2]) then
+		Contract.accept(contract)
+	end
+	if ready and contract.phase == "active" then
+		Physics.step(round, Route, first, second, frameTime)
+		local hit = round.impact
+		if hit then
+			local corner = hit.x >= Route.corner.nearX and hit.z >= Route.corner.upperZ and hit.z <= Route.corner.lowerZ
+			local risk = if hit.wall > #Route.walls then 1.32 elseif corner then Route.corner.impactRisk else 1
+			local before = contract.damage
+			Contract.observe(contract, hit, now, risk, corner, random:NextNumber())
+			if contract.damage ~= before then scene.damage(contract.damage / 10) end
+		end
+		if round.mode == "complete" then Contract.deliver(contract) end
+	end
 	local pose = round.pose
-	local complete = round.mode == "complete"
+	local complete = contract.phase == "delivered"
 	if lastPose ~= pose or lastWall ~= round.wall or lastComplete ~= complete then
 		scene.render(pose.x, pose.z, pose.angle, round.wall, complete)
 		lastPose, lastWall, lastComplete = pose, round.wall, complete
@@ -202,7 +230,17 @@ RunService.Heartbeat:Connect(function(dt)
 		dropActor(2)
 		clearControls()
 	end
-	set("Mode", if ready or complete then round.mode else "waiting")
+	set("Phase", contract.phase)
+	set("Mode", if contract.phase == "failed" then "failed" elseif ready or complete then round.mode else "waiting")
+	set("Progress", if contract.phase == "briefing" then "계약 확인" elseif complete then "배송 완료"
+		elseif contract.phase == "failed" then "계약 취소" elseif pose.z < -6.8 then "거실까지 이동"
+		elseif pose.x >= Route.corner.nearX then "첫 90도 코너" else "트럭 하차 구역")
+	set("ReadyA", accepted[1] == true)
+	set("ReadyB", accepted[2] == true)
+	set("Damage", contract.damage / 10)
+	set("DamageDelta", if now - contract.lastDamageAt < 1.8 then contract.lastGain / 10 else 0)
+	set("CustomerLine", if contract.phase == "briefing" then Contract.introLine
+		elseif now < contract.cornerUntil then Contract.cornerLine else "")
 	set("Anchor", round.anchor or 0)
 	set("Elapsed", math.floor(round.elapsed * 10) / 10)
 	set("Bumps", round.bumps)

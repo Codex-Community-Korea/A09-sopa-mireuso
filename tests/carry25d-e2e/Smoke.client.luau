@@ -13,4 +13,5 @@ end)
 local deadline = os.clock() + 5
 while workspace.CurrentCamera.CameraType ~= Enum.CameraType.Scriptable and os.clock() < deadline do task.wait() end
 local cameraDirection = workspace.CurrentCamera.CFrame.LookVector
-pipe:FireServer(cameraDirection.Y < -0.91 and cameraDirection.Z < -0.1)
+pipe:FireServer(cameraDirection.Y < -0.91 and cameraDirection.Z < -0.1 and gui:FindFirstChild("ContractStatus") ~= nil
+	and gui:FindFirstChild("CustomerDialogue") ~= nil)
