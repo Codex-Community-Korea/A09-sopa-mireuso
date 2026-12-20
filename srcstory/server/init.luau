@@ -40,7 +40,7 @@ local function sign(parent, position, text)
 	corner.CornerRadius, corner.Parent = UDim.new(0, 6), caption
 end
 
-function StoryCourse.create(scene, route, physics, cue)
+function StoryCourse.create(scene, route, physics, cue, enhanced)
 	local entry = CFrame.lookAt(Vector3.new(0, 0, -25.5), Vector3.new(0, 0, -26.5))
 	local course = layout.Place(ServerStorage.CourseTemplate, entry, scene.world, true)
 	course.Name = "A09DeliveryCourse"
@@ -49,7 +49,7 @@ function StoryCourse.create(scene, route, physics, cue)
 	local walls = table.clone(scene.walls)
 	for _, wall in level.walls do table.insert(walls, wall) end
 	level.walls = walls
-	local gimmicks = Gimmicks.create(course, layout, level, physics, cue)
+	local gimmicks = Gimmicks.create(course, layout, level, physics, cue, enhanced)
 	local returnWalk = course.ReturnWalk
 	local extension = Instance.new("Folder")
 	extension.Name = "TruckReturn"

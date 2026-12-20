@@ -11,6 +11,7 @@ export type Level = {
 	walls: { Contacts.Rect },
 	goal: Contacts.Rect,
 	goalAngle: number,
+	finishCheck: ((Pose) -> boolean)?,
 }
 export type Mode = "idle" | "hold" | "move" | "turn" | "steer" | "slide" | "blocked" | "complete"
 export type Impact = { wall: number, speed: number, sofa: boolean, fresh: boolean, x: number, z: number, pointX: number, pointZ: number }
@@ -144,6 +145,7 @@ function Physics.inGoal(level: Level, pose: Pose): boolean
 	local c, s = math.abs(math.cos(pose.angle)), math.abs(math.sin(pose.angle))
 	return math.abs(pose.x - goal.x) + sofa.halfLength * c + sofa.halfDepth * s <= goal.halfX
 		and math.abs(pose.z - goal.z) + sofa.halfLength * s + sofa.halfDepth * c <= goal.halfZ
+		and (level.finishCheck == nil or level.finishCheck(pose))
 end
 
 local function classify(distance: number, turn: number, driven: boolean, wall: number?): Mode

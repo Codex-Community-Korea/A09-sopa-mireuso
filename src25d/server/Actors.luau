@@ -23,11 +23,53 @@ function Actors.partner(template: Model, parent: Instance): Model
 	return clone
 end
 
-function Actors.mount(character: Model, slot: number, grips: { Attachment }, tint: Color3, offset: number): Carrier?
+local function dress(character: Model, tint: Color3, slot: number)
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	local head = character:FindFirstChild("Head")
+	if not torso or not torso:IsA("BasePart") or not head or not head:IsA("BasePart") then return end
+	local old = character:FindFirstChild("SopaUniform")
+	if old then old:Destroy() end
+	local uniform = Instance.new("Folder")
+	uniform.Name, uniform.Parent = "SopaUniform", character
+	local function piece(name: string, base: BasePart, size: Vector3, offset: Vector3, color: Color3)
+		local part = Instance.new("Part")
+		part.Name, part.Size, part.Color, part.CFrame = name, size, color, base.CFrame * CFrame.new(offset)
+		part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0, weld.Part1, weld.Parent = base, part, part
+		part.Parent = uniform
+		return part
+	end
+	local cream = Color3.fromRGB(255, 229, 159)
+	local ink = Color3.fromRGB(33, 44, 47)
+	for _, side in { -1, 1 } do
+		local z = side * (torso.Size.Z / 2 + 0.055)
+		local vest = piece("Work vest", torso, Vector3.new(torso.Size.X * 0.94, torso.Size.Y * 0.88, 0.11),
+			Vector3.new(0, 0, z), tint)
+		for _, stripe in { -1, 1 } do
+			piece("Reflective stripe", torso, Vector3.new(torso.Size.X * 0.12, torso.Size.Y * 0.84, 0.045),
+				Vector3.new(stripe * torso.Size.X * 0.32, 0, z + side * 0.06), cream)
+		end
+		local patch = Instance.new("SurfaceGui")
+		patch.Face = if side < 0 then Enum.NormalId.Front else Enum.NormalId.Back
+		patch.CanvasSize, patch.LightInfluence, patch.Parent = Vector2.new(150, 110), 0.25, vest
+		local letters = Instance.new("TextLabel")
+		letters.BackgroundTransparency, letters.TextScaled, letters.Size = 1, true, UDim2.fromScale(0.46, 0.34)
+		letters.Position, letters.Font = UDim2.fromScale(0.27, 0.13), Enum.Font.GothamBlack
+		letters.Text, letters.TextColor3, letters.Parent = if slot == 1 then "A09 · A" else "A09 · B", cream, patch
+	end
+	piece("Crew cap", head, Vector3.new(head.Size.X * 1.04, 0.19, head.Size.Z * 1.04),
+		Vector3.new(0, head.Size.Y * 0.48, 0), tint)
+	piece("Crew cap brim", head, Vector3.new(head.Size.X * 0.86, 0.08, head.Size.Z * 0.63),
+		Vector3.new(0, head.Size.Y * 0.42, -head.Size.Z * 0.44), ink)
+end
+
+function Actors.mount(character: Model, slot: number, grips: { Attachment }, tint: Color3, offset: number, uniform: boolean?): Carrier?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local head = character:FindFirstChild("Head")
 	if not root or not root:IsA("BasePart") or not humanoid or not head or humanoid.Health <= 0 then return nil end
+	if uniform then dress(character, tint, slot) end
 	local existing = { root.Anchored, humanoid.AutoRotate }
 	local walkSpeed, display = humanoid.WalkSpeed, humanoid.DisplayDistanceType
 	local collision: { [BasePart]: boolean } = {}

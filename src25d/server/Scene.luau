@@ -7,7 +7,7 @@ local Route = require(shared.Route)
 local IntroVisuals = require(script.Parent.IntroVisuals)
 
 local Scene = {}
-Scene.colors = { Color3.fromRGB(201, 73, 50), Color3.fromRGB(18, 131, 109) }
+Scene.colors = { Color3.fromRGB(213, 101, 38), Color3.fromRGB(18, 131, 109) }
 local INK = Color3.fromRGB(39, 53, 66)
 local RIM = Color3.fromRGB(93, 113, 127)
 local CREAM = Color3.fromRGB(243, 230, 203)

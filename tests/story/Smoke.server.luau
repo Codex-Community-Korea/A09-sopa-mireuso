@@ -48,9 +48,30 @@ local function exercise()
 	local course = world:WaitForChild("A09DeliveryCourse")
 	local couch = world.DeliverySofa
 	local controls = ServerScripts.Carry25Server
+	local final = state:FindFirstChild("LobbyControl") ~= nil
 	local harness = controls.StoryTestDrive
 	assert(controls:WaitForChild("ApplyPlanarImpulse", 8), "planar impulse API was not registered")
-	waitFor(30, function() return clientsSaid("Ready") and state.Carrier1.Value and state.Carrier2.Value end, "story clients and both carriers did not initialize")
+	waitFor(30, function() return clientsSaid("Ready") end, "clients or menu did not initialize")
+	local function host()
+		return Players:GetPlayerByUserId(state:GetAttribute("Seat1")) or Players:GetPlayers()[1]
+	end
+	local function lobby(mode, length, width)
+		pipe:FireClient(host(), "Lobby", { "Select", mode, length, width })
+		waitFor(5, function() return state:GetAttribute("MenuScreen") == "lobby" end, "server did not open lobby")
+		pipe:FireAllClients("Lobby", { "Ready", true })
+		waitFor(5, function() return state:GetAttribute("LobbyReady1") and (solo or state:GetAttribute("LobbyReady2")) end,
+			"server did not record ready players")
+		pipe:FireClient(host(), "Lobby", { "Start" })
+		waitFor(5, function() return state:GetAttribute("MenuScreen") == "play" and state.Carrier1.Value and state.Carrier2.Value end,
+			"server did not mount the crew or start the requested mode")
+	end
+	if final then lobby("story") end
+	waitFor(8, function() return state.Carrier1.Value and state.Carrier2.Value end, "both carriers did not initialize")
+	if final then
+		local first = state.Carrier1.Value:FindFirstChild("SopaUniform")
+		local second = state.Carrier2.Value:FindFirstChild("SopaUniform")
+		assert(first and second and first["Work vest"].Color ~= second["Work vest"].Color, "carrier uniforms did not distinguish both seats")
+	end
 	assert(state:GetAttribute("Solo") == solo, "wrong roster")
 	local function phase(value) return state:GetAttribute("Phase") == value end
 	local function accept()
@@ -81,21 +102,30 @@ local function exercise()
 	local firstLoss = state:GetAttribute("Durability")
 	task.wait(0.45)
 	assert(state:GetAttribute("Durability") == firstLoss, "continuous wall pressure scored twice")
-	for _ = 1, 14 do
+	for _ = 1, 21 do
 		local before = state:GetAttribute("Durability")
+		local wallZ = couch:GetPivot().Z
 		harness:Fire(north, north)
-		task.wait(0.29)
+		waitFor(2, function() return couch:GetPivot().Z < wallZ - 1.65 end, "test crew could not withdraw from the wall")
+		task.wait(0.13)
 		harness:Fire(south, south)
-		waitFor(2, function() return state:GetAttribute("Durability") < before end, "fresh wall impact did not score")
+		local untilTime = os.clock() + 1.1
+		repeat task.wait() until state:GetAttribute("Durability") < before or os.clock() > untilTime
 		if phase("failed") then break end
-		task.wait(0.22)
+		task.wait(0.3)
 	end
 	assert(phase("failed") and state:GetAttribute("Durability") == 0, "separate impacts did not reach a zero-durability cancellation")
-	tap("R")
+	if final then
+		tap("R")
+		assert(phase("failed"), "failure was dismissed without the order button")
+		pipe:FireAllClients("RetryOrder")
+		waitFor(4, function() return clientsSaid("Failure") end, "customer portrait or retry button missing")
+	else tap("R") end
 	waitFor(4, function() return phase("briefing") and state:GetAttribute("Durability") == 100 end, "restart did not restore durability")
 	accept()
 	local branch = if solo then "detour" else "shortcut"
 	local lifted = false
+	local wind = false
 	local lastTarget
 	for _, target in driver.targets(course, layout, branch) do
 		lastTarget = target.name
@@ -106,6 +136,7 @@ local function exercise()
 			local pose = { x = cf.X, z = cf.Z, angle = math.atan2(heading.Z, heading.X) }
 			local first, second = driver.motion(pose, target, 3.83)
 			local moving = state:GetAttribute("LiftMoving") == true
+			wind = wind or (state:GetAttribute("WindStrength") or 0) > 0
 			lifted = lifted or moving
 			harness:Fire(first or ZERO, second or ZERO)
 			if target.board then
@@ -125,8 +156,10 @@ local function exercise()
 		string.format("delivery did not release both players at %s phase=%s durability=%s pose=%s", tostring(lastTarget),
 			tostring(state:GetAttribute("Phase")), tostring(state:GetAttribute("Durability")), tostring(couch:GetPivot().Position)))
 	assert(lifted and couch:FindFirstChild("FreeShareTag") and world["Delivered sofa collider"].CanCollide, "lift, free tag or couch placement missing")
+	assert(wind, "the rig never encountered a wind force")
 	assert(not state.Carrier1.Value and not state.Carrier2.Value and course:FindFirstChild("ReturnWalk"), "players or gallery did not open")
 	local placedElapsed = state:GetAttribute("Elapsed")
+	if final then assert(course.DeliveryRoomDetails.FreeShareNote:FindFirstChild("ReadNote", true).Enabled) end
 	tap("E")
 	assert(phase("returning"), "customer confirmed before the crew returned")
 	print(string.format("STORY %s placed %.1fs durability %.1f bumps %d", mode, placedElapsed, state:GetAttribute("Durability"), state:GetAttribute("Bumps")))
@@ -156,9 +189,65 @@ local function exercise()
 	tap("E")
 	waitFor(4, function() return phase("settled") end, "customer confirmation did not settle the contract")
 	assert(state:GetAttribute("ReceiptTime") == math.floor(placedElapsed) and state:GetAttribute("ReceiptPayout") > 0)
+	if final then assert(world.PrintedDeliveryReceipt.Transparency == 0, "world receipt wasn't printed") end
 	pipe:FireAllClients("Receipt")
 	waitFor(5, function() return clientsSaid("Receipt") end, "receipt, impact event or camera missing on a client")
+	if final then
+		for _, player in Players:GetPlayers() do
+			assert(replies.Receipt[player].detail == true, "fallback wind audio never played")
+		end
+	end
 	print("PASS STORY " .. mode .. " " .. branch .. " keyboard, cancellation, restart, full delivery, glass return, ending")
+	if final then
+		pipe:FireClient(host(), "Lobby", { "Menu" })
+		waitFor(5, function() return state:GetAttribute("MenuScreen") == "menu" end, "story did not return to mode selection")
+		local length, width = if solo then 5.8 else 6.5, if solo then 2 else 2.1
+		lobby("challenge", length, width)
+		waitFor(4, function() return phase("active") end, "challenge did not start")
+		pipe:FireClient(host(), "Lobby", { "GiveUp" })
+		waitFor(4, function() return state:GetAttribute("MenuScreen") == "result" end, "challenge did not show its failure")
+		task.wait(0.5)
+		pipe:FireAllClients("CheckChallenge", false)
+		waitFor(4, function() return clientsSaid("ChallengeLoss") end, "failure did not render on both clients")
+		lobby("challenge", length, width)
+		waitFor(4, function() return phase("active") end, "challenge retry did not start")
+		local sofa = state.ChallengeSofa.Value
+		local range = length * 0.5 + 0.53
+		local originX = 134
+		local targets = { { x = originX - 1.9, z = 0, angle = 0 } }
+		for i = 1, 12 do
+			local t = i / 12
+			table.insert(targets, { x = originX - 1.9 + 2.05 * t, z = -1.82 * t, angle = -math.pi * t / 2 })
+		end
+		table.insert(targets, { x = originX, z = -17, angle = -math.pi / 2 })
+		for index, target in targets do
+			local began = os.clock()
+			while state:GetAttribute("MenuScreen") == "play" do
+				local cf = sofa:GetPivot()
+				local intentA, intentB = driver.motion({ x = cf.X, z = cf.Z,
+					angle = math.atan2(cf.RightVector.Z, cf.RightVector.X) }, target, range)
+				harness:Fire(intentA or ZERO, intentB or ZERO)
+				if not intentA then break end
+				assert(os.clock() - began < 8, "challenge stuck at target " .. index .. " " .. tostring(cf.Position))
+				task.wait()
+			end
+		end
+		waitFor(5, function() return state:GetAttribute("MenuScreen") == "result" end, "challenge did not reach its destination")
+		assert(state:GetAttribute("ChallengeSucceeded") and state:GetAttribute("ChallengeTime") > 0, "challenge result was invalid")
+		for _, player in Players:GetPlayers() do
+			assert(player:GetAttribute("BestArea") == math.round(length * width * 100), "challenge area was not recorded")
+		end
+		task.wait(0.5)
+		pipe:FireAllClients("CheckChallenge", true)
+		waitFor(4, function() return clientsSaid("ChallengeWin") end, "challenge record did not render on both clients")
+		pipe:FireClient(host(), "Lobby", { "Menu" })
+		waitFor(5, function() return state:GetAttribute("MenuScreen") == "menu" and state.ChallengeSofa.Value == nil end,
+			"challenge did not release its world on return to the menu")
+		lobby("story")
+		waitFor(5, function() return phase("briefing") and state:GetAttribute("Durability") == 100
+			and math.abs(couch:GetPivot().X + 12) < 0.05 end, "story did not reset on re-entry")
+		print("PASS FINAL " .. mode .. " story, challenge failure/retry/success, personal records and mode switch")
+	end
 end
 
 task.defer(function()

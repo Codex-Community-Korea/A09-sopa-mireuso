@@ -1,4 +1,5 @@
 local Gimmicks = {}
+local WindRig = require(script.Parent.WindRig)
 
 local function interpolate(keys, time, value, blend)
 	for i = 2, #keys do
@@ -50,7 +51,7 @@ local HAZARD_RISK = {
 local WIND_MULTIPLIER = 1.5
 local TRAVEL_SECONDS = 4.6
 
-function Gimmicks.create(course, layout, level, physics, cue)
+function Gimmicks.create(course, layout, level, physics, cue, enhanced)
 	local data = layout.Data
 	local actors = course.Actors
 	local pivot = course:GetPivot()
@@ -81,6 +82,7 @@ function Gimmicks.create(course, layout, level, physics, cue)
 			binding.showBody = visibility(model)
 			binding.showWarning = visibility(actors[spec.warning])
 		elseif spec.kind == "wind" then
+			if enhanced then binding.windEffect = WindRig.create(course, layout, spec) end
 			binding.flags = {}
 			for _, id in spec.pennants do
 				local flag = course:FindFirstChild(id, true)
@@ -278,18 +280,20 @@ function Gimmicks.create(course, layout, level, physics, cue)
 				local band = bands[#bands]
 				for _, candidate in bands do if time >= candidate.t then band = candidate end end
 				local force = layout.WorldVector(course, band.direction[1] * band.force, band.direction[2] * band.force)
+				local power = if enhanced and spec.id == "FinalWind" then 1.83 else WIND_MULTIPLIER
+				if binding.windEffect then binding.windEffect(epoch, force.x, force.z, band.force * power) end
 				for _, flag in binding.flags do
 					flag.model:PivotTo(flag.home * CFrame.Angles(0, -math.atan2(band.direction[2], band.direction[1]), math.sin(epoch * 11) * band.force * 0.006))
 				end
 				local area = spec.area
 				local edge = math.min(area.halfX - math.abs(p.X - area.x), area.halfZ - math.abs(p.Z - area.z))
 				if active and edge > 0 and band.force > 0 and not held then
-					local scale = WIND_MULTIPLIER * math.clamp(edge / spec.edgeBlendStuds, 0, 1)
+					local scale = power * math.clamp(edge / spec.edgeBlendStuds, 0, 1)
 					local offset = spec.localOffset and spec.localOffset[1] or 0.8
 					local pose = round.pose
 					local point = { x = pose.x + offset * math.cos(pose.angle), z = pose.z + offset * math.sin(pose.angle) }
 					physics.applyForce(round, { x = force.x * scale, z = force.z * scale }, dt, point)
-					windActive, windStrength = true, math.max(windStrength, band.force)
+					windActive, windStrength = true, math.max(windStrength, band.force * (if enhanced then scale else 1))
 				end
 			end
 		end

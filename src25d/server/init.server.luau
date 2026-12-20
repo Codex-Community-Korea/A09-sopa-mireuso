@@ -10,6 +10,8 @@ local Contract = require(shared.Contract)
 local Scene = require(script.Scene)
 local Actors = require(script.Actors)
 local storyModule = script:FindFirstChild("StoryCourse")
+local finalModule = script:FindFirstChild("FinalModes")
+local modes: any = nil
 
 local state = Instance.new("Folder")
 state.Name = "TopdownRound"
@@ -19,7 +21,8 @@ local effects = Instance.new("RemoteEvent")
 effects.Name, effects.Parent = "Effects", state
 local scene = Scene.create(storyModule ~= nil)
 local story = if storyModule and storyModule:IsA("ModuleScript") then require(storyModule).create(scene, Route, Physics,
-	function(key: string, position: Vector3) effects:FireAllClients("Cue", key, position) end) else nil
+	function(key: string, position: Vector3) effects:FireAllClients("Cue", key, position) end, finalModule ~= nil) else nil
+local ending = if finalModule and story then require(finalModule.Ending).create(scene, story, Route, effects) else nil
 local level: Physics.Level = if story then story.level else Route
 local models: { ObjectValue } = {}
 for slot = 1, 2 do
@@ -104,6 +107,7 @@ local function updateRoster()
 	end
 	if contract.phase == "briefing" then table.clear(accepted) end
 	clearControls()
+	if modes then modes.roster() end
 end
 
 local function join(player: Player)
@@ -132,10 +136,15 @@ end)
 for _, player in Players:GetPlayers() do join(player) end
 
 local function reconcile()
-	if contract.phase == "returning" or contract.phase == "settled" then return end
+	local attempt = modes and modes.attempt()
+	if modes and not attempt and not modes.storyPlaying() then return end
+	if not attempt and (contract.phase == "returning" or contract.phase == "settled") then return end
+	local container = if attempt then attempt.world else scene.world
+	local grips = if attempt then attempt.grips else scene.grips
+	local offset = if attempt then attempt.level.carry.carrierOffset else Route.carry.carrierOffset
 	local source = slots[1] or slots[2]
 	if solo and not proxy and source and source.Character and source.Character:FindFirstChild("Head") then
-		proxy = Actors.partner(source.Character, scene.world)
+		proxy = Actors.partner(source.Character, container)
 	end
 	for slot = 1, 2 do
 		local owner = slots[slot]
@@ -147,13 +156,13 @@ local function reconcile()
 			clearControls()
 		end
 		if model and not actors[slot] then
-			local mounted = Actors.mount(model, slot, scene.grips[slot], Scene.colors[slot], Route.carry.carrierOffset)
+			local mounted = Actors.mount(model, slot, grips[slot], Scene.colors[slot], offset, finalModule ~= nil)
 			if mounted then actors[slot], models[slot].Value = mounted, model end
 		end
 	end
 end
 
-local function reset()
+local function reset(switching: boolean?)
 	clearControls()
 	table.clear(accepted)
 	round = Physics.new(level)
@@ -168,9 +177,19 @@ local function reset()
 	end
 	scene.damage(0)
 	scene.reveal(false)
+	if ending then ending.reveal(false); ending.receipt(nil) end
 	scene.checkout(false)
-	reconcile()
+	if not switching then reconcile() end
 	effects:FireAllClients("Reset")
+end
+
+if finalModule and finalModule:IsA("ModuleScript") then
+	modes = require(finalModule).create(state, slots, function() return solo end, function()
+		dropActor(1)
+		dropActor(2)
+		clearProxy()
+		reset(true)
+	end, Physics)
 end
 
 local function atCheckout(player: Player?): boolean
@@ -201,6 +220,9 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 	local slot = slotOf(player)
 	if not slot then return end
 	local now = os.clock()
+	local isChallenge = modes and modes.mode == "challenge" and modes.screen == "play"
+	if modes and not isChallenge and not modes.storyPlaying() then return end
+	if isChallenge and action ~= "Move" then return end
 	if action == "Restart" then
 		if solo or contract.phase == "settled" or contract.phase == "failed" or contract.phase == "briefing" then
 			reset()
@@ -214,9 +236,10 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 		local count, required = returned()
 		if count == required then
 			Contract.confirm(contract, now)
+			if ending then ending.receipt(contract.receipt) end
 			scene.checkout(false)
 		end
-	elseif action == "Move" and contract.phase == "active" then
+	elseif action == "Move" and (isChallenge or contract.phase == "active") then
 		local dx, dz = axis(x), axis(z)
 		if dx == nil or dz == nil then return end
 		samples[slot].value, samples[slot].at = { x = dx, z = dz }, now
@@ -230,6 +253,7 @@ end)
 local push = Instance.new("BindableEvent")
 push.Name = "ApplyPlanarImpulse"
 push.Event:Connect(function(impulse, worldPoint)
+	if modes and not modes.storyPlaying() then return end
 	if typeof(impulse) ~= "Vector2" or contract.phase ~= "active" then return end
 	local point = if typeof(worldPoint) == "Vector2" then { x = worldPoint.X, z = worldPoint.Y } else nil
 	Physics.applyImpulse(round, { x = impulse.X, z = impulse.Y }, point)
@@ -272,6 +296,22 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	local ready = actors[1] ~= nil and actors[2] ~= nil
 	local first, second = current(1, now), current(2, now)
+	if modes and not modes.storyPlaying() then
+		local attempt = modes.attempt()
+		if attempt then
+			modes.update(ready, first, second, frameTime)
+			local pose = attempt.round.pose
+			for _, actor in actors do actor.place(pose.x, pose.z, pose.angle, frameTime, 0, 0, 0, false) end
+			set("Elapsed", math.floor(attempt.elapsed * 10) / 10)
+			set("Mode", if ready then attempt.round.mode else "waiting")
+		end
+		set("Phase", if attempt and modes.screen == "play" and ready then "active" else "menu")
+		set("FreeWalk", false)
+		set("WindStrength", 0)
+		set("LiftMoving", false)
+		set("CustomerLine", "")
+		return
+	end
 	local riding = false
 	if ready and contract.phase == "briefing" and (if solo then accepted[1] or accepted[2] else accepted[1] and accepted[2]) then
 		Contract.accept(contract, now)
@@ -325,6 +365,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if placement and progress >= 1 and not freeWalk then
 		Contract.finishPlacement(contract, now)
 		scene.reveal(true)
+		if ending then ending.reveal(true) end
 		if story then story.setReturn(true) end
 		for slot, player in slots do
 			if player and player.Character then returningModels[player] = player.Character end
@@ -389,7 +430,7 @@ RunService.Heartbeat:Connect(function(dt)
 	set("DamageDelta", if now - contract.lastDamageAt < 1.8 then contract.lastGain / 10 else 0)
 	set("CustomerLine", if contract.phase == "briefing" then Contract.introLine
 		elseif contract.phase == "active" and now < contract.cornerUntil then Contract.cornerLine
-		elseif contract.phase == "returning" and freeWalk and placement and now - placement < 8 then Contract.revealLine else "")
+		elseif not finalModule and contract.phase == "returning" and freeWalk and placement and now - placement < 8 then Contract.revealLine else "")
 	set("Anchor", round.anchor or 0)
 	set("Elapsed", math.floor(Contract.elapsed(contract, now) * 10) / 10)
 	set("Bumps", round.bumps)
