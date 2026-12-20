@@ -1,0 +1,27 @@
+--!strict
+
+local function rect(x1: number, z1: number, x2: number, z2: number)
+	return { x = (x1 + x2) / 2, z = (z1 + z2) / 2, halfX = (x2 - x1) / 2, halfZ = (z2 - z1) / 2 }
+end
+
+return {
+	start = { x = -12, z = 0, angle = 0 },
+	sofa = { halfLength = 3.3, halfDepth = 1.15, gripOffset = 2.65 },
+	carry = { carrierOffset = 3.83, carrierRadius = 0.48, opposedPivot = true },
+	goal = rect(-2.3, -24.7, 2.3, -16.6),
+	goalAngle = -math.pi / 2,
+	turnMarker = { x = 1.82, z = 0 },
+	view = { x = -5.5, z = -11.3, width = 25, depth = 30.2 },
+	floors = {
+		rect(-17.2, -3.2, -2.65, 3.2), rect(-2.65, -7.8, 6.2, 3.2),
+		rect(-2.65, -15.5, 2.65, -7.8), rect(-4.9, -25.5, 4.9, -15.5),
+	},
+	walls = {
+		rect(-17.72, -3.72, -17.2, 3.72), rect(-17.2, 3.2, 6.72, 3.72),
+		rect(-17.2, -3.72, -2.65, -3.2), rect(-3.17, -15.5, -2.65, -3.72),
+		rect(-5.42, -16.02, -3.17, -15.5), rect(-5.42, -26.02, -4.9, -16.02),
+		rect(-4.9, -26.02, 5.42, -25.5), rect(4.9, -25.5, 5.42, -15.5),
+		rect(2.65, -16.02, 4.9, -15.5), rect(2.65, -15.5, 3.17, -7.8),
+		rect(3.17, -8.32, 6.72, -7.8), rect(6.2, -7.8, 6.72, 3.2),
+	},
+}

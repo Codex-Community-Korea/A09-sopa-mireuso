@@ -1,0 +1,19 @@
+{
+  "name": "SopaMireuso25DIntegration",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Carry25Rules": { "$className": "Folder", "Simulation": { "$path": "../src/shared/Simulation.luau" }, "Route": { "$path": "../src25d/Route.luau" } }
+    },
+    "ServerScriptService": {
+      "Carry25Server": { "$path": "../src25d/server" },
+      "TopdownSmokeServer": { "$path": "carry25d-e2e/Smoke.server.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Delivery": { "$path": "../src25d/client/Delivery.client.luau" },
+        "TopdownSmokeClient": { "$path": "carry25d-e2e/Smoke.client.luau" }
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ export type Pose = { x: number, z: number, angle: number }
 type Rect = { x: number, z: number, halfX: number, halfZ: number }
 type Sofa = { halfLength: number, halfDepth: number, gripOffset: number }
 export type Level = { start: Pose, sofa: Sofa, goal: Rect, goalAngle: number, walls: { Rect } }
+export type CarryRules = { carrierOffset: number, carrierRadius: number, opposedPivot: boolean }
 export type Mode = "idle" | "mismatch" | "move" | "turn" | "hold" | "blocked" | "complete"
 export type Round = {
 	pose: Pose,
@@ -40,7 +41,7 @@ function Simulation.grip(pose: Pose, sofa: Sofa, endIndex: number): Vector
 end
 
 -- Separating axes are the two world axes and the sofa's length and depth axes.
-function Simulation.blockingWall(level: Level, pose: Pose): number?
+function Simulation.blockingWall(level: Level, pose: Pose, carry: CarryRules?): number?
 	local length, depth = level.sofa.halfLength, level.sofa.halfDepth
 	local c, s = math.cos(pose.angle), math.sin(pose.angle)
 	local ac, as = math.abs(c), math.abs(s)
@@ -52,6 +53,13 @@ function Simulation.blockingWall(level: Level, pose: Pose): number?
 			and math.abs(dx * c + dz * s) < length + wall.halfX * ac + wall.halfZ * as
 			and math.abs(-dx * s + dz * c) < depth + wall.halfX * as + wall.halfZ * ac then
 			return index
+		end
+		if carry then
+			for _, side in { -1, 1 } do
+				local gapX = math.max(0, math.abs(dx - c * carry.carrierOffset * side) - wall.halfX)
+				local gapZ = math.max(0, math.abs(dz - s * carry.carrierOffset * side) - wall.halfZ)
+				if gapX * gapX + gapZ * gapZ < carry.carrierRadius * carry.carrierRadius then return index end
+			end
 		end
 	end
 	return nil
@@ -67,7 +75,7 @@ function Simulation.inGoal(level: Level, pose: Pose): boolean
 		and math.abs(pose.z - goal.z) + sofa.halfLength * s + sofa.halfDepth * c <= goal.halfZ
 end
 
-function Simulation.step(round: Round, level: Level, first: Vector, second: Vector, dt: number)
+function Simulation.step(round: Round, level: Level, first: Vector, second: Vector, dt: number, carry: CarryRules?)
 	if round.mode == "complete" or dt <= 0 then
 		return
 	end
@@ -85,26 +93,28 @@ function Simulation.step(round: Round, level: Level, first: Vector, second: Vect
 	if not firstActive and not secondActive then
 		return
 	end
-	if firstActive and secondActive and (first.x ~= second.x or first.z ~= second.z) then
+	local both = firstActive and secondActive
+	local centerTurn = carry ~= nil and carry.opposedPivot and both and first.x == -second.x and first.z == -second.z
+	if both and not centerTurn and (first.x ~= second.x or first.z ~= second.z) then
 		round.mode = "mismatch"
 		return
 	end
 
-	local input = if firstActive then first else second
+	local input = if centerTurn or not firstActive then second else first
 	local magnitude = math.sqrt(input.x * input.x + input.z * input.z)
 	local dx, dz = input.x / magnitude, input.z / magnitude
-	local anchorIndex = if firstActive and secondActive then nil elseif firstActive then 2 else 1
-	local pivot = if anchorIndex then Simulation.grip(round.pose, level.sofa, anchorIndex) else nil
-	local offset = if anchorIndex == 1 then -level.sofa.gripOffset else level.sofa.gripOffset
+	local anchorIndex = if both then nil elseif firstActive then 2 else 1
+	local pivot = if centerTurn then round.pose elseif anchorIndex then Simulation.grip(round.pose, level.sofa, anchorIndex) else nil
+	local offset = if centerTurn then 0 elseif anchorIndex == 1 then -level.sofa.gripOffset else level.sofa.gripOffset
 	round.anchor = anchorIndex
 	while remaining > 0 do
 		local step = math.min(remaining, MAX_SUBSTEP)
 		local pose = round.pose
 		local candidate: Pose
 		if pivot then
-			local tangent = (dx * math.sin(pose.angle) - dz * math.cos(pose.angle)) * math.sign(offset)
+			local tangent = (dx * math.sin(pose.angle) - dz * math.cos(pose.angle)) * (if centerTurn then -1 else math.sign(offset))
 			if math.abs(tangent) < 0.01 then
-				round.mode = "hold"
+				round.mode = if centerTurn then "mismatch" else "hold"
 				return
 			end
 			local angle = pose.angle + TURN_SPEED * tangent * step
@@ -114,7 +124,7 @@ function Simulation.step(round: Round, level: Level, first: Vector, second: Vect
 			candidate = { x = pose.x + dx * SPEED * step, z = pose.z + dz * SPEED * step, angle = pose.angle }
 			round.mode = "move"
 		end
-		local wall = Simulation.blockingWall(level, candidate)
+		local wall = Simulation.blockingWall(level, candidate, carry)
 		if wall then
 			round.wall = wall
 			round.mode = "blocked"

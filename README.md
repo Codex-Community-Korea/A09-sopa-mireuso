@@ -8,6 +8,25 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 2.5D 협동 배송판
+
+[SopaMireuso25D.rbxl](./SopaMireuso25D.rbxl)을 Roblox Studio에서 엽니다. 두 캐릭터가 배정된 손잡이를 잡은 상태에서 시작하며 같은 방향으로 함께 밀면 이동합니다. 한 사람만 움직이면 상대 손잡이를 축으로 돌고, 정확히 반대 방향이면 소파 중앙을 돌리거나 힘이 상쇄됩니다.
+
+| 실행 방식 | 조작 |
+| --- | --- |
+| **Server & Clients**, 플레이어 **2명**, `F7` | 각 클라이언트에서 `WASD` 또는 방향키로 자기 손잡이를 조작합니다. |
+| **Test** (`F5`), Studio 1인 개발 테스트 | `WASD`로 내 손잡이, 방향키로 반대쪽 테스트 캐릭터를 조작합니다. |
+| 재시작 | `R`. 2인 배송 중에는 두 사람이 5초 안에 `R`을 눌러 요청을 맞춥니다. |
+
+`D` / `→`로 회전 표시까지 함께 미세요. A가 입력을 놓고 B만 위로 밀어 소파를 세로로 돌린 뒤, 함께 위로 이동해 초록 배송 구역에 소파를 넣으세요. 배송이 완료되면 손잡이 연결이 풀립니다.
+
+```sh
+rojo build carry25d.project.json -o SopaMireuso25D.rbxl
+luau tests/carry25d.luau
+```
+
+[2.5D 구현·검증 기록](./docs/carry25d.md) · [Studio 테스트 모드](https://create.roblox.com/docs/studio/testing-modes) · [기존 2D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/couch-coop) · [기존 3D판](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/character-carry)
+
 ## 《소파 좀 돌려봐!》
 
 한 키보드를 나눠 쓰는 2인 협동 배송 코미디입니다. 소파 미르소 이삿짐센터 직원이 되어 트럭에서 소파를 내리고, 상자 복도와 현관을 통과해 고객의 거실에 배치하세요.
