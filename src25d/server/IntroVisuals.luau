@@ -63,7 +63,8 @@ function IntroVisuals.create(world: Instance, couch: Model)
 	local curve = Instance.new("UICorner")
 	curve.CornerRadius, curve.Parent = UDim.new(0, 8), name
 
-	clone("PriceTag", couch:GetPivot() * CFrame.new(0, 1.515, -0.26), couch)
+	local tagMount = CFrame.new(0, 1.515, -0.26)
+	local tag = clone("PriceTag", couch:GetPivot() * tagMount, couch)
 	local dirt = Color3.fromRGB(103, 52, 45)
 	local scratches = {
 		panel(couch, "Scuff 1", Vector3.new(0.65, 0.025, 0.08), CFrame.new(-1.93, 2.051, 0.88) * CFrame.Angles(0, -0.14, 0), dirt),
@@ -74,7 +75,14 @@ function IntroVisuals.create(world: Instance, couch: Model)
 		for index, mark in scratches do mark.Transparency = if amount >= index * 9 then 0 else 1 end
 	end
 	damage(0)
-	return damage
+	local function showReveal(revealed: boolean)
+		local id = if revealed then "FreeShareTag" else "PriceTag"
+		if tag.Name ~= id then
+			tag:Destroy()
+			tag = clone(id, couch:GetPivot() * tagMount, couch)
+		end
+	end
+	return { damage = damage, showReveal = showReveal }
 end
 
 return IntroVisuals

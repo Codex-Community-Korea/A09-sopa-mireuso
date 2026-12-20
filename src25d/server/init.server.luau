@@ -34,10 +34,14 @@ local proxy: Model? = nil
 local round = Physics.new(Route)
 local contract = Contract.new()
 local random = Random.new()
+local placementAt: number? = nil
+local freeWalk = false
 local lastPose: Physics.Pose? = nil
 local lastWall: number? = nil
-local lastComplete = false
+local lastLowering = -1
 local INPUT_TIMEOUT = 0.65
+local SET_DOWN_TIME = 0.46
+local RELEASE_CLEARANCE = 0.54
 
 local function set(name: string, value: string | number | boolean)
 	if state:GetAttribute(name) ~= value then state:SetAttribute(name, value) end
@@ -108,7 +112,7 @@ end)
 for _, player in Players:GetPlayers() do join(player) end
 
 local function reconcile()
-	if contract.phase == "delivered" then return end
+	if contract.phase == "returning" or contract.phase == "settled" then return end
 	local source = slots[1] or slots[2]
 	if solo and not proxy and source and source.Character and source.Character:FindFirstChild("Head") then
 		proxy = Actors.partner(source.Character, scene.world)
@@ -134,8 +138,27 @@ local function reset()
 	table.clear(accepted)
 	round = Physics.new(Route)
 	contract = Contract.new()
+	placementAt, freeWalk = nil, false
 	scene.damage(0)
+	scene.reveal(false)
+	scene.checkout(false)
 	reconcile()
+end
+
+local function atCheckout(player: Player?): boolean
+	local character = if player then player.Character else nil
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then return false end
+	local position, spot = root.Position, Route.checkout
+	return math.abs(position.X - spot.x) <= spot.halfX and math.abs(position.Z - spot.z) <= spot.halfZ
+		and math.abs(position.Y - spot.y) <= spot.heightTolerance
+end
+
+local function returned(): (number, number)
+	local required = if solo then 1 else 2
+	if not freeWalk or contract.phase ~= "returning" then return 0, required end
+	return (if atCheckout(slots[1]) then 1 else 0) + (if atCheckout(slots[2]) then 1 else 0), required
 end
 
 local function axis(value: unknown): number?
@@ -150,7 +173,7 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 	if not slot then return end
 	local now = os.clock()
 	if action == "Restart" then
-		if solo or contract.phase == "delivered" or contract.phase == "failed" or contract.phase == "briefing" then
+		if solo or contract.phase == "settled" or contract.phase == "failed" or contract.phase == "briefing" then
 			reset()
 		else
 			votes[slot] = now + 5
@@ -158,6 +181,13 @@ controls.OnServerEvent:Connect(function(player, action, x, z, partnerX, partnerZ
 		end
 	elseif action == "Accept" and contract.phase == "briefing" then
 		accepted[slot] = true
+	elseif action == "Confirm" and contract.phase == "returning" and freeWalk and atCheckout(player) then
+		local count, required = returned()
+		if count == required then
+			Contract.confirm(contract, now)
+			scene.reveal(true)
+			scene.checkout(false)
+		end
 	elseif action == "Move" and contract.phase == "active" then
 		local dx, dz = axis(x), axis(z)
 		if dx == nil or dz == nil then return end
@@ -183,7 +213,7 @@ local function current(slot: number, now: number): Physics.Vector
 	return if now - sample.at <= INPUT_TIMEOUT then sample.value else ZERO
 end
 
-scene.render(round.pose.x, round.pose.z, round.pose.angle, nil, false)
+scene.render(round.pose.x, round.pose.z, round.pose.angle, nil, 0)
 set("Phase", "briefing")
 set("Damage", 0)
 set("DamageLimit", Contract.limit / 10)
@@ -201,7 +231,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local ready = actors[1] ~= nil and actors[2] ~= nil
 	local first, second = current(1, now), current(2, now)
 	if ready and contract.phase == "briefing" and (if solo then accepted[1] or accepted[2] else accepted[1] and accepted[2]) then
-		Contract.accept(contract)
+		Contract.accept(contract, now)
 	end
 	if ready and contract.phase == "active" then
 		Physics.step(round, Route, first, second, frameTime)
@@ -213,26 +243,51 @@ RunService.Heartbeat:Connect(function(dt)
 			Contract.observe(contract, hit, now, risk, corner, random:NextNumber())
 			if contract.damage ~= before then scene.damage(contract.damage / 10) end
 		end
-		if round.mode == "complete" then Contract.deliver(contract) end
+		if round.mode == "complete" and contract.phase == "active" then
+			Contract.place(contract, round.bumps)
+			placementAt = now
+			clearControls()
+		end
 	end
 	local pose = round.pose
-	local complete = contract.phase == "delivered"
-	if lastPose ~= pose or lastWall ~= round.wall or lastComplete ~= complete then
-		scene.render(pose.x, pose.z, pose.angle, round.wall, complete)
-		lastPose, lastWall, lastComplete = pose, round.wall, complete
+	local placement = placementAt
+	local progress = if placement then math.clamp((now - placement) / SET_DOWN_TIME, 0, 1) else 0
+	local lowering = progress * progress * (3 - 2 * progress)
+	if lastPose ~= pose or lastWall ~= round.wall or lastLowering ~= lowering then
+		scene.render(pose.x, pose.z, pose.angle, round.wall, lowering)
+		lastPose, lastWall, lastLowering = pose, round.wall, lowering
 	end
 	for slot = 1, 2 do
 		local actor = actors[slot]
-		if actor then actor.place(pose.x, pose.z, pose.angle, frameTime) end
+		if actor then
+			-- Step clear of the newly solid couch before handing control back to the humanoid.
+			actor.place(pose.x, pose.z, pose.angle, frameTime, lowering, if progress >= 1 then RELEASE_CLEARANCE else 0)
+		end
 	end
-	if complete and (actors[1] or actors[2]) then
+	if placement and progress >= 1 and not freeWalk then
 		dropActor(1)
 		dropActor(2)
+		clearProxy()
 		clearControls()
+		freeWalk = true
+		scene.checkout(true)
 	end
+	local count, required = returned()
+	local receipt = contract.receipt
+	set("AtCheckout", count)
+	set("CheckoutRequired", required)
+	set("FreeWalk", freeWalk)
+	set("ReceiptTime", if receipt then receipt.elapsed else 0)
+	set("ReceiptDamage", if receipt then receipt.damage / 10 else 0)
+	set("ReceiptBumps", if receipt then receipt.bumps else 0)
+	set("ReceiptPayout", if receipt then receipt.payout else 0)
+	set("ReceiptScore", if receipt then receipt.score else 0)
+	set("ReceiptReview", if receipt then receipt.review else "")
 	set("Phase", contract.phase)
-	set("Mode", if contract.phase == "failed" then "failed" elseif ready or complete then round.mode else "waiting")
-	set("Progress", if contract.phase == "briefing" then "계약 확인" elseif complete then "배송 완료"
+	set("Mode", if contract.phase == "failed" then "failed" elseif contract.phase == "settled" then "settled"
+		elseif contract.phase == "returning" then (if freeWalk then "returning" else "lowering") elseif ready then round.mode else "waiting")
+	set("Progress", if contract.phase == "briefing" then "계약 확인" elseif contract.phase == "settled" then "계약 종료"
+		elseif contract.phase == "returning" then (if freeWalk then "고객에게 복귀" else "소파 배치")
 		elseif contract.phase == "failed" then "계약 취소" elseif pose.z < -6.8 then "거실까지 이동"
 		elseif pose.x >= Route.corner.nearX then "첫 90도 코너" else "트럭 하차 구역")
 	set("ReadyA", accepted[1] == true)
@@ -240,9 +295,9 @@ RunService.Heartbeat:Connect(function(dt)
 	set("Damage", contract.damage / 10)
 	set("DamageDelta", if now - contract.lastDamageAt < 1.8 then contract.lastGain / 10 else 0)
 	set("CustomerLine", if contract.phase == "briefing" then Contract.introLine
-		elseif now < contract.cornerUntil then Contract.cornerLine else "")
+		elseif contract.phase == "active" and now < contract.cornerUntil then Contract.cornerLine else "")
 	set("Anchor", round.anchor or 0)
-	set("Elapsed", math.floor(round.elapsed * 10) / 10)
+	set("Elapsed", math.floor(Contract.elapsed(contract, now) * 10) / 10)
 	set("Bumps", round.bumps)
 	set("AX", first.x)
 	set("AZ", first.z)

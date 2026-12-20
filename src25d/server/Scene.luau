@@ -31,6 +31,7 @@ local function floorSign(parent: Instance, x: number, z: number, width: number, 
 	label.BackgroundTransparency, label.TextColor3, label.TextScaled = 1, WHITE, true
 	label.Font, label.Text, label.Size = Enum.Font.GothamBold, text, UDim2.fromScale(1, 1)
 	label.Parent = gui
+	return plate, gui
 end
 
 function Scene.create()
@@ -99,10 +100,27 @@ function Scene.create()
 		end
 		grips[slot] = hands
 	end
-	local setDamage = IntroVisuals.create(world, couch)
+	local intro = IntroVisuals.create(world, couch)
+	local checkoutArea = Route.checkout
+	local counter = block(world, "Checkout area", Vector3.new(checkoutArea.halfX * 2, 0.035, checkoutArea.halfZ * 2),
+		CFrame.new(checkoutArea.x, 0.022, checkoutArea.z), Color3.fromRGB(167, 217, 186), false)
+	local counterSign, counterText = floorSign(world, checkoutArea.x, checkoutArea.z, 3.75, "고객 확인 · E", Scene.colors[2])
+	local function showCheckout(visible: boolean)
+		counter.Transparency, counterSign.Transparency = if visible then 0.15 else 1, if visible then 0 else 1
+		counterText.Enabled = visible
+	end
+	showCheckout(false)
+	local deliveredBody = block(world, "Delivered sofa collider", Vector3.new(Route.sofa.halfLength * 2, 1.5, Route.sofa.halfDepth * 2),
+		CFrame.identity, INK, false)
+	deliveredBody.Transparency, deliveredBody.CanQuery = 1, false
 	local activeWall: number? = nil
-	local function render(x: number, z: number, angle: number, wall: number?, lowered: boolean)
-		couch:PivotTo(CFrame.new(x, if lowered then -0.55 else 0, z) * CFrame.Angles(0, -angle, 0))
+	local function render(x: number, z: number, angle: number, wall: number?, lowering: number)
+		local rotation = CFrame.Angles(0, -angle, 0)
+		couch:PivotTo(CFrame.new(x, -0.55 * lowering, z) * rotation)
+		local placed = lowering >= 1
+		if placed then deliveredBody.CFrame = CFrame.new(x, 0.75, z) * rotation end
+		deliveredBody.CanCollide = placed
+		deliveredBody.CanQuery = placed
 		if wall ~= activeWall then
 			if activeWall and wallTops[activeWall] then
 				local cap = wallTops[activeWall]
@@ -112,7 +130,7 @@ function Scene.create()
 			activeWall = wall
 		end
 	end
-	return { world = world, model = couch, grips = grips, render = render, damage = setDamage }
+	return { world = world, model = couch, grips = grips, render = render, damage = intro.damage, reveal = intro.showReveal, checkout = showCheckout }
 end
 
 return Scene

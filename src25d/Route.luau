@@ -16,6 +16,7 @@ return {
 		ramp = { x = -18.10, z = 0 }, customer = { x = -13.3, z = -5.1 },
 		view = { x = -19.3, z = -0.7, width = 25, depth = 14 }, dockStop = 1,
 	},
+	checkout = { x = -13.3, y = 0, z = 0, halfX = 2.95, halfZ = 3.12, heightTolerance = 4.8 },
 	corner = { nearX = -2.65, upperZ = -8.25, lowerZ = 3.35, impactRisk = 0.82 },
 	floors = {
 		rect(-17.2, -3.2, -2.65, 3.2), rect(-2.65, -7.8, 7.25, 3.2),

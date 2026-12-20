@@ -9,7 +9,7 @@ local state = Contract.new()
 
 Contract.observe(state, hit, 0, 0.82, true, 0.5)
 assert(state.phase == "briefing" and state.damage == 0 and not state.cornerSpoken)
-Contract.accept(state)
+Contract.accept(state, 0)
 local tap = table.clone(hit)
 tap.speed = 0.7
 Contract.observe(state, tap, 1, 0.82, true, 0.5)
@@ -30,7 +30,7 @@ print("PASS contract gate, once-only corner line, gentle contact, hit deduplicat
 
 local function damageAt(risk: number, sample: number, sofa: boolean): number
 	local nextState = Contract.new()
-	Contract.accept(nextState)
+	Contract.accept(nextState, 0)
 	Contract.observe(nextState, { wall = 1, sofa = sofa, fresh = true, speed = 6.2 }, 1, risk, false, sample)
 	return nextState.damage
 end
@@ -44,15 +44,29 @@ Contract.observe(state, hit, 5, 0.82, true, 0.5)
 assert(state.damage == Contract.limit and state.phase == "active")
 Contract.observe(state, hit, 6, 0.82, true, 0.5)
 assert(state.phase == "failed" and state.damage > Contract.limit)
-Contract.deliver(state)
-Contract.accept(state)
+Contract.place(state, 5)
+Contract.confirm(state, 7)
+Contract.accept(state, 7)
 assert(state.phase == "failed")
 state = Contract.new()
 assert(state.phase == "briefing" and state.damage == 0 and not state.cornerSpoken)
-Contract.accept(state)
-Contract.deliver(state)
-assert(state.phase == "delivered")
+Contract.accept(state, 100)
+state.damage = 175
+Contract.place(state, 4)
+local function waitingForReceipt(contract: Contract.State): boolean
+	return contract.phase == "returning" and contract.receipt == nil
+end
+assert(waitingForReceipt(state) and Contract.elapsed(state, 140) == 40)
+Contract.observe(state, hit, 141, 1.1, true, 0.5)
+assert(state.damage == 175, "placed sofas should no longer gain contract damage")
+Contract.confirm(state, 145.7)
+local receipt = assert(state.receipt)
+assert(state.phase == "settled" and receipt.elapsed == 45 and receipt.bumps == 4)
+assert(receipt.damage == 175 and receipt.payout == 99000 and receipt.score == 642)
+Contract.confirm(state, 200)
+assert(state.receipt == receipt and math.abs(Contract.elapsed(state, 230) - 45.7) < 0.001)
 print("PASS risk scaling, limited variation, strict damage cap, failure priority, and retry")
+print("PASS placement waits for confirmation, receipt math, and settlement freezes time")
 
 local round = Physics.new(route)
 local fresh = nil
@@ -64,7 +78,7 @@ assert(fresh and fresh.wall == 12 and math.abs(fresh.speed - 6.2) < 0.08 and fre
 assert(round.impact and not round.impact.fresh)
 local event = assert(fresh)
 state = Contract.new()
-Contract.accept(state)
+Contract.accept(state, 0)
 Contract.observe(state, event, 1, route.corner.impactRisk, true, 0.5)
 assert(state.damage > 0 and state.cornerSpoken)
 print("PASS scored damage uses measured pre-projection wall impact speed")

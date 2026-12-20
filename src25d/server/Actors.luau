@@ -4,7 +4,7 @@ local Actors = {}
 
 export type Carrier = {
 	root: BasePart,
-	place: (number, number, number, number) -> (),
+	place: (number, number, number, number, number, number) -> (),
 	release: () -> (),
 }
 
@@ -32,6 +32,7 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 	local walkSpeed, display = humanoid.WalkSpeed, humanoid.DisplayDistanceType
 	local collision: { [BasePart]: boolean } = {}
 	local animate: { [BaseScript]: boolean } = {}
+	local kinematic: { [AnimationConstraint]: boolean } = {}
 	local function prepare(object: Instance)
 		if object:IsA("BasePart") then
 			collision[object] = object.CanCollide
@@ -39,6 +40,9 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 		elseif object.Name == "Animate" and object:IsA("BaseScript") then
 			animate[object] = object.Enabled
 			object.Enabled = false
+		elseif object:IsA("AnimationConstraint") then
+			kinematic[object] = object.IsKinematic
+			object.IsKinematic = true
 		end
 	end
 	local added = character.DescendantAdded:Connect(prepare)
@@ -47,6 +51,10 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 	humanoid.WalkSpeed, humanoid.AutoRotate = 0, false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	character:SetAttribute("CarrySide", slot)
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do track:Stop(0.09) end
+	end
 
 	local hands: { IKControl } = {}
 	for index, side in { "Left", "Right" } do
@@ -77,20 +85,32 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 	corner.Parent = mark
 
 	local rootY = math.max(root.Size.Y * 0.5 + humanoid.HipHeight, 2.95)
-	local signed = if slot == 1 then -offset else offset
+	local side = if slot == 1 then -1 else 1
 	local last: CFrame? = nil
-	local stride = 0
-	local function place(x: number, z: number, angle: number, dt: number)
-		local at = Vector3.new(x + math.cos(angle) * signed, rootY, z + math.sin(angle) * signed)
-		local cf = CFrame.lookAt(at, Vector3.new(x, rootY, z))
-		local velocity = if last and dt > 0 then (last.Position - at).Magnitude / dt else 0
+	local function motion(name: string, value: number)
+		local step = math.round(value * 10) / 10
+		if character:GetAttribute(name) ~= step then character:SetAttribute(name, step) end
+	end
+	local function place(x: number, z: number, angle: number, dt: number, lowering: number, clearance: number)
+		local signed = side * (offset + clearance)
+		local height = rootY - lowering * 0.22
+		local at = Vector3.new(x + math.cos(angle) * signed, height, z + math.sin(angle) * signed)
+		local cf = CFrame.lookAt(at, Vector3.new(x, height, z))
+		local velocity, yaw = Vector3.zero, 0
+		if last and dt > 0 then
+			local delta = at - last.Position
+			if delta.Magnitude < 1.5 then
+				velocity = delta / dt
+				local before, after = last.LookVector, cf.LookVector
+				yaw = math.atan2(before.X * after.Z - before.Z * after.X, before:Dot(after)) / dt
+			end
+		end
 		if cf ~= last then character:PivotTo(cf) end
 		last = cf
-		local nextStride = math.clamp(math.floor(velocity + 0.5), 0, 10)
-		if nextStride ~= stride or character:GetAttribute("CarryWalk") == nil then
-			stride = nextStride
-			character:SetAttribute("CarryWalk", stride)
-		end
+		motion("CarryForward", math.clamp(velocity:Dot(cf.LookVector), -16, 16))
+		motion("CarryLateral", math.clamp(velocity:Dot(cf.RightVector), -16, 16))
+		motion("CarryYaw", math.clamp(yaw, -5, 5))
+		motion("CarryLower", lowering)
 	end
 
 	local function release()
@@ -98,14 +118,18 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 		for _, hand in hands do hand:Destroy() end
 		badge:Destroy()
 		for part, solid in collision do if part.Parent then part.CanCollide = solid end end
+		for joint, enabled in kinematic do if joint.Parent then joint.IsKinematic = enabled end end
 		for scriptObject, enabled in animate do if scriptObject.Parent then scriptObject.Enabled = enabled end end
 		if humanoid.Parent then
 			humanoid.WalkSpeed, humanoid.DisplayDistanceType = walkSpeed, display
 			humanoid.AutoRotate = existing[2]
 		end
-		if root.Parent then root.Anchored = existing[1] end
+		if root.Parent then
+			root.Anchored = existing[1]
+			root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+		end
 		character:SetAttribute("CarrySide", nil)
-		character:SetAttribute("CarryWalk", nil)
+		for _, name in { "CarryForward", "CarryLateral", "CarryYaw", "CarryLower" } do character:SetAttribute(name, nil) end
 	end
 
 	return { root = root, place = place, release = release }

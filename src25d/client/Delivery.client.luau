@@ -11,6 +11,9 @@ local player = Players.LocalPlayer
 local state = ReplicatedStorage:WaitForChild("TopdownRound")
 local controls = state:WaitForChild("Controls") :: RemoteEvent
 local route = require(ReplicatedStorage:WaitForChild("Carry25Rules").Route)
+local contractRules = require(ReplicatedStorage:WaitForChild("Carry25Rules").Contract)
+local CarryAnimation = require(script.Parent:WaitForChild("CarryAnimation"))
+local Receipt = require(script.Parent:WaitForChild("Receipt"))
 local world = workspace:WaitForChild("TopdownDelivery")
 local sofa = world:WaitForChild("DeliverySofa") :: Model
 local carrierModels = { state:WaitForChild("Carrier1") :: ObjectValue, state:WaitForChild("Carrier2") :: ObjectValue }
@@ -99,6 +102,10 @@ local function seated(): boolean
 	return state:GetAttribute("Seat1") == player.UserId or state:GetAttribute("Seat2") == player.UserId
 end
 
+local updateReceipt = Receipt.create(gui, contractRules.bossLine, function()
+	if seated() then controls:FireServer("Restart") end
+end)
+
 local function axis(positive: Enum.KeyCode, negative: Enum.KeyCode): number
 	return (if pressed[positive] then 1 else 0) - (if pressed[negative] then 1 else 0)
 end
@@ -118,6 +125,7 @@ reply.Activated:Connect(function()
 	local phase = state:GetAttribute("Phase")
 	if not seated() then return end
 	if phase == "briefing" then controls:FireServer("Accept") end
+	if phase == "returning" then controls:FireServer("Confirm") end
 	if phase == "failed" then controls:FireServer("Restart") end
 end)
 
@@ -140,10 +148,13 @@ local function inputAction(_: string, inputState: Enum.UserInputState, input: In
 	end
 	local phase = state:GetAttribute("Phase")
 	if input.KeyCode == key.E then
-		if phase == "briefing" and inputState == Enum.UserInputState.Begin then controls:FireServer("Accept") end
+		if inputState == Enum.UserInputState.Begin then
+			if phase == "briefing" then controls:FireServer("Accept") end
+			if phase == "returning" then controls:FireServer("Confirm") end
+		end
 		return Enum.ContextActionResult.Sink
 	end
-	if phase == "delivered" then return Enum.ContextActionResult.Pass end
+	if state:GetAttribute("FreeWalk") then return Enum.ContextActionResult.Pass end
 	if phase ~= "active" then return Enum.ContextActionResult.Sink end
 	if inputState == Enum.UserInputState.Begin then pressed[input.KeyCode] = true; send() end
 	return Enum.ContextActionResult.Sink
@@ -180,20 +191,29 @@ local function feedback()
 	local damage = state:GetAttribute("Damage") or 0
 	local limit = state:GetAttribute("DamageLimit") or 30
 	local delta = state:GetAttribute("DamageDelta") or 0
+	local atCounter, required = state:GetAttribute("AtCheckout") or 0, state:GetAttribute("CheckoutRequired") or 2
+	local free = state:GetAttribute("FreeWalk") == true
 	local readyA, readyB = state:GetAttribute("ReadyA") == true, state:GetAttribute("ReadyB") == true
 	local accepted = if state:GetAttribute("Seat1") == player.UserId then readyA else readyB
+	local fee = Receipt.money(contractRules.baseFee)
 	local title, instruction = "두 사람이 같은 방향으로", "오른쪽으로 함께 밀어 회전 표시까지 가세요."
 	if phase == "briefing" then
 		title = "배송 계약"
-		instruction = if state:GetAttribute("Solo") then string.format("파손률 %.0f%% 초과 시 계약 취소 · E로 운반 시작", limit)
-			else string.format("파손률 %.0f%% 초과 시 계약 취소 · 두 사람 모두 E", limit)
+		instruction = if state:GetAttribute("Solo") then string.format("배송비 %s · 파손 %.0f%% 초과 시 취소 · E로 수락", fee, limit)
+			else string.format("배송비 %s · 파손 %.0f%% 초과 시 취소 · 두 사람 모두 E", fee, limit)
 	elseif phase == "failed" then
 		title = "계약 취소"
 		instruction = string.format("파손률 %.1f%%가 한도 %.0f%%를 넘었어요. R로 다시 도전하세요.", damage, limit)
+	elseif phase == "returning" then
+		if free then
+			title, instruction = "고객에게 돌아가 배송을 확인받아요", string.format("트럭 앞 초록 표식까지 이동하세요  ·  도착 %d/%d", atCounter, required)
+		else
+			title, instruction = "소파를 내려놓는 중", "배치가 끝나면 각자 움직일 수 있어요."
+		end
+	elseif phase == "settled" then
+		title, instruction = "배송 확인 완료", "영수증을 확인하고 R로 새 계약을 시작하세요."
 	elseif mode == "waiting" then
 		title, instruction = "동료를 기다리는 중", "두 손잡이에 플레이어가 준비되면 운반을 시작합니다."
-	elseif mode == "complete" then
-		title, instruction = "배송 완료!", string.format("파손 %.1f%% · R로 트럭에서 다시 시작", damage)
 	elseif mode == "blocked" then
 		title, instruction = "쿵! 벽은 배송 목록에 없어요.", "같이 물러서거나 한 사람이 키를 놓아 각도를 바꿔요."
 	elseif mode == "slide" then
@@ -213,16 +233,17 @@ local function feedback()
 		end
 	end
 	local vote = state:GetAttribute("ResetVote") or 0
-	if vote ~= 0 and phase == "active" then instruction = "재시작 요청 · 동료도 R을 누르면 트럭으로 돌아갑니다." end
+	if vote ~= 0 and (phase == "active" or phase == "returning") then instruction = "재시작 요청 · 동료도 R을 누르면 트럭으로 돌아갑니다." end
 	headline.Text, hint.Text = title, instruction
-	headline.TextColor3 = if mode == "blocked" or mode == "slide" or phase == "failed" then CORAL elseif mode == "complete" then TEAL else INK
-	reply.Visible = seated() and (phase == "briefing" or phase == "failed")
-	reply.Text = if phase == "failed" then "R 다시 도전" elseif accepted then "수락 완료" else "E 계약 수락"
-	reply.BackgroundColor3 = if phase == "failed" then CORAL else TEAL
+	headline.TextColor3 = if mode == "blocked" or mode == "slide" or phase == "failed" then CORAL elseif phase == "settled" then TEAL else INK
+	reply.Visible = seated() and (phase == "briefing" or phase == "failed" or (phase == "returning" and free))
+	reply.Text = if phase == "failed" then "R 다시 도전" elseif phase == "returning" then (if atCounter == required then "E 배송 확인" else "복귀 대기")
+		elseif accepted then "수락 완료" else "E 계약 수락"
+	reply.BackgroundColor3 = if phase == "failed" then CORAL elseif phase == "returning" and atCounter ~= required then MUTED else TEAL
 	controlsLabel.Text = if state:GetAttribute("Solo") then "1인 테스트   WASD 내 손잡이 · 방향키 반대쪽 · R 재시작"
 		else "WASD / 방향키 이동   ·   R 재시작"
-	local a = if phase == "briefing" then (if readyA then "수락" else "대기") else arrow(state:GetAttribute("AX") or 0, state:GetAttribute("AZ") or 0)
-	local b = if phase == "briefing" then (if readyB or (state:GetAttribute("Solo") and accepted) then "수락" else "대기") else arrow(state:GetAttribute("BX") or 0, state:GetAttribute("BZ") or 0)
+	local a = if phase == "briefing" then (if readyA then "수락" else "대기") elseif free then "운반 완료" else arrow(state:GetAttribute("AX") or 0, state:GetAttribute("AZ") or 0)
+	local b = if phase == "briefing" then (if readyB or (state:GetAttribute("Solo") and accepted) then "수락" else "대기") elseif free then "운반 완료" else arrow(state:GetAttribute("BX") or 0, state:GetAttribute("BZ") or 0)
 	badgeA.Text, badgeB.Text = string.format("A  %s  ·  %s", ownership(1), a), string.format("B  %s  ·  %s", ownership(2), b)
 	local seconds = math.floor(state:GetAttribute("Elapsed") or 0)
 	timer.Text = string.format("%02d:%02d", seconds // 60, seconds % 60)
@@ -232,6 +253,9 @@ local function feedback()
 	damageFill.BackgroundColor3 = if damage >= limit * 0.8 then CORAL else TEAL
 	local customer = tostring(state:GetAttribute("CustomerLine") or "")
 	line.Text, dialogue.Visible = customer, customer ~= ""
+	updateReceipt(phase == "settled", state:GetAttribute("ReceiptDamage") or 0, state:GetAttribute("ReceiptTime") or 0,
+		state:GetAttribute("ReceiptBumps") or 0, state:GetAttribute("ReceiptPayout") or 0,
+		state:GetAttribute("ReceiptScore") or 0, tostring(state:GetAttribute("ReceiptReview") or ""))
 end
 
 local cameraDirection = Vector3.new(0, 1, 0.31).Unit
@@ -263,40 +287,4 @@ RunService:BindToRenderStep("CarryTopdownCamera", Enum.RenderPriority.Camera.Val
 end)
 state.AttributeChanged:Connect(feedback)
 feedback()
-
-type Walk = { model: Instance?, left: Motor6D?, right: Motor6D?, leftArm: Motor6D?, rightArm: Motor6D?, phase: number, blend: number }
-local animation: { Walk } = { { phase = 0, blend = 0 }, { phase = math.pi, blend = 0 } }
-
-local function findJoint(model: Instance?, name: string, fallback: string?): Motor6D?
-	if not model then return nil end
-	local joint = model:FindFirstChild(name, true) or (fallback and model:FindFirstChild(fallback, true))
-	return if joint and joint:IsA("Motor6D") then joint else nil
-end
-
-local function swingAt(joint: Motor6D?, angle: number)
-	if joint then joint.Transform = CFrame.fromAxisAngle(joint.C0:VectorToObjectSpace(Vector3.xAxis), angle) end
-end
-
-RunService.PreSimulation:Connect(function(dt)
-	for index, walk in animation do
-		local model = carrierModels[index].Value
-		if walk.model ~= model then
-			swingAt(walk.left, 0)
-			swingAt(walk.right, 0)
-			swingAt(walk.leftArm, 0)
-			swingAt(walk.rightArm, 0)
-			walk.model = model
-			walk.left, walk.right = findJoint(model, "LeftHip", "Left Hip"), findJoint(model, "RightHip", "Right Hip")
-			walk.leftArm, walk.rightArm = findJoint(model, "Left Shoulder"), findJoint(model, "Right Shoulder")
-			walk.blend = 0
-		end
-		local speed = if model then model:GetAttribute("CarryWalk") or 0 else 0
-		walk.blend += (math.clamp(speed / 6, 0, 1) - walk.blend) * math.min(1, 13 * dt)
-		walk.phase += (6 + speed) * dt
-		local swing = math.sin(walk.phase) * walk.blend * 0.48
-		swingAt(walk.left, swing)
-		swingAt(walk.right, -swing)
-		swingAt(walk.leftArm, math.rad(66))
-		swingAt(walk.rightArm, math.rad(66))
-	end
-end)
+CarryAnimation.bind(carrierModels)

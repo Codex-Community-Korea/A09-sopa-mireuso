@@ -8,6 +8,21 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 2.5D 배송 확인과 영수증
+
+[SopaMireuso25D-Receipt.rbxl](./SopaMireuso25D-Receipt.rbxl)을 Studio에서 엽니다. 소파를 초록 배송 구역에 맞추면 두 직원이 자동으로 내려놓습니다. 각자 걸어서 트럭 앞 **고객 확인** 표식으로 돌아온 뒤 `E`를 누르면 영수증, 고객 평가, 사장님의 드론 대사가 표시됩니다.
+
+- **1인** `F5`에서는 운반 중 `WASD`와 방향키로 양끝을 각각 조작합니다. 내려놓은 다음에는 본인 캐릭터로 고객에게 돌아가면 됩니다.
+- **2인** `Server & Clients`에서 **2명**을 선택하고 `F7`을 누릅니다. 복귀 후 두 사람 모두 표식에 도착하면 한 사람이 `E`로 서명을 받습니다.
+- **재도전** `R`로 트럭으로 돌아갑니다. 파손 한도는 기존과 같은 **30%**입니다.
+
+```sh
+rojo build carry25d.project.json -o SopaMireuso25D-Receipt.rbxl
+luau tests/carry25d-contract.luau
+```
+
+[모션·영수증·테스트 기록](./docs/carry25d-receipt.md) · [기존 시작 구간 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/delivery-intro)
+
 ## 2.5D 시작 구간과 배송 계약
 
 [SopaMireuso25D-Contract.rbxl](./SopaMireuso25D-Contract.rbxl)을 Roblox Studio에서 엽니다. 트럭 하차 구역에서 고객의 안내를 듣고 `E`를 눌러 계약을 수락하세요. 파손률이 **30%를 초과**하면 계약이 취소됩니다. `R`로 트럭에 돌아가 새 계약을 시작할 수 있습니다.
@@ -16,12 +31,7 @@
 - **2인 테스트** (**Server & Clients**, **2명**, `F7`)에서는 두 사람 모두 `E`로 수락한 뒤 각자의 `WASD` 또는 방향키로 운반합니다.
 - 첫 코너에서 A가 키를 놓고 B만 위쪽으로 밀면 소파가 세로로 돕니다. 둘이 함께 위로 밀어 거실에 배치하세요.
 
-```sh
-rojo build carry25d.project.json -o SopaMireuso25D-Contract.rbxl
-luau tests/carry25d-contract.luau
-```
-
-[에셋 통합과 시작 구간 검증 기록](./docs/carry25d-contract.md) · [기존 물리판 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-physics)
+[에셋 통합과 시작 구간 검증 기록](./docs/carry25d-contract.md) · [계약 빌드 소스와 빌드 방법](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/delivery-intro) · [기존 물리판 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/topdown-physics)
 
 ## 2.5D 평면 물리 개선판
 

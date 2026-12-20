@@ -9,9 +9,12 @@ if mode ~= "TopdownSolo" and mode ~= "TopdownDuo" then return end
 local solo = mode == "TopdownSolo"
 local pipe = Instance.new("RemoteEvent")
 pipe.Name = "TopdownSmoke"
-local ready = {}
-pipe.OnServerEvent:Connect(function(player, fixedView)
-	ready[player] = fixedView == true
+local ready, gait, receipts, walks = {}, {}, {}, {}
+pipe.OnServerEvent:Connect(function(player, kind, ok, id, at)
+	if kind == "Ready" then ready[player] = ok == true end
+	if kind == "Gait" then gait[player] = ok == true end
+	if kind == "Receipt" then receipts[player] = ok == true end
+	if kind == "WalkTo" then walks[player] = { id = id, ok = ok, at = at } end
 end)
 pipe.Parent = ReplicatedStorage
 
@@ -141,6 +144,8 @@ local function exercise()
 		local cf = couch:GetPivot()
 		return state:GetAttribute("Mode") == "steer" and cf.X > route.start.x + 0.4 and cf.Z < -0.35 and cf.RightVector.Z < -0.09
 	end, "different movement intents did not translate and rotate together")
+	pipe:FireClient(a, "InspectGait")
+	await(3, function() return gait[a] == true end, "the moving carrier's visible hip joint did not animate")
 	first("D", false)
 	second("W", "Up", false)
 	await(4, neutral, "mixed movement intents did not release")
@@ -178,7 +183,12 @@ local function exercise()
 	local root = a.Character.HumanoidRootPart
 	local planted = root.Position
 	second("W", "Up", true)
-	await(8, function() return couch:GetPivot().RightVector.Z < -0.998 end, "one-end pivot did not line up the sofa")
+	await(4, function()
+		return math.abs(a.Character:GetAttribute("CarryYaw") or 0) > 0.18
+			and math.abs(a.Character:GetAttribute("CarryForward") or 0) < 0.1
+			and math.abs(a.Character:GetAttribute("CarryLateral") or 0) < 0.1
+	end, "turn-in-place pose did not receive actual rotation with stationary feet")
+	await(10, function() return couch:GetPivot().RightVector.Z < -0.99985 end, "one-end pivot did not line up the sofa")
 	local slip = (root.Position - planted).Magnitude
 	assert(slip < 0.06, string.format("the planted carrier slid %.3f studs during the free turn", slip))
 	for slot = 1, 2 do
@@ -188,11 +198,50 @@ local function exercise()
 			"carrier lost their fixed relation to the handle")
 	end
 	first("W", true)
-	await(12, function() return state:GetAttribute("Mode") == "complete" end, "pair could not finish the actual corridor")
+	await(12, function() return state:GetAttribute("Phase") == "returning" and state:GetAttribute("FreeWalk") == true end, "pair could not lower the sofa and regain independent movement")
 	first("W", false)
 	second("W", "Up", false)
 	assert(not a.Character.HumanoidRootPart.Anchored, "delivery should release the real character")
-	assert(not secondCarrier.HumanoidRootPart.Anchored, "delivery should release the other carrier")
+	if solo then assert(not secondCarrier.Parent, "the solo test partner should leave after placement")
+	else assert(not secondCarrier.HumanoidRootPart.Anchored, "delivery should release the other carrier") end
+	assert(world["Delivered sofa collider"].CanCollide and math.abs(couch:GetPivot().Y + 0.55) < 0.01)
+	assert(state:GetAttribute("ReceiptPayout") == 0, "placement alone should not settle the contract")
+	tap(a, "E")
+	assert(state:GetAttribute("Phase") == "returning", "delivery could be confirmed away from the customer")
+	local function position(player) return player.Character.HumanoidRootPart.Position end
+	local walkId = 0
+	local function walk(player, key, axis, goal, sign, message)
+		walkId += 1
+		pipe:FireClient(player, "WalkTo", { id = walkId, key = key, axis = axis, goal = goal, sign = sign })
+		await(9, function() return walks[player] and walks[player].id == walkId end, message)
+		assert(walks[player].ok, string.format("%s at %s", message, tostring(walks[player].at)))
+		task.wait(0.25)
+	end
+	task.wait(0.35)
+	local bStart = position(b)
+	walk(a, "S", "Z", -1.45, 1, "A could not walk independently back down the corridor")
+	walk(a, "A", "X", -12.65, -1, "A could not reach the customer marker")
+	await(3, function() return state:GetAttribute("AtCheckout") == 1 end, "the customer marker did not register A at " .. tostring(position(a)))
+	if not solo then
+		local stationary = position(b) - bStart
+		assert(Vector2.new(stationary.X, stationary.Z).Magnitude < 0.55, "B drifted after settling: " .. tostring(stationary))
+		tap(a, "E")
+		assert(state:GetAttribute("Phase") == "returning", "the customer accepted confirmation while B was away")
+		walk(b, "D", "X", 1.45, 1, "B could not step around the deposited sofa")
+		walk(b, "S", "Z", -1.45, 1, "B could not walk independently through the corridor")
+		walk(b, "A", "X", -12.65, -1, "B could not reach the customer marker")
+		await(3, function() return state:GetAttribute("AtCheckout") == 2 end, "the customer marker did not register B at " .. tostring(position(b)))
+	end
+	tap(a, "E")
+	await(4, function() return state:GetAttribute("Phase") == "settled" end, "customer did not confirm the returned movers")
+	local damage = state:GetAttribute("ReceiptDamage")
+	local expectedFee = math.floor(contract.baseFee * (1 - damage / 100) + 0.5)
+	assert(state:GetAttribute("ReceiptPayout") == expectedFee and state:GetAttribute("ReceiptScore") > 0)
+	assert(state:GetAttribute("ReceiptTime") > 0 and state:GetAttribute("ReceiptBumps") > 0)
+	assert(couch:FindFirstChild("FreeShareTag"), "the ending did not reveal the sofa's price")
+	pipe:FireClient(a, "InspectReceipt")
+	if not solo then pipe:FireClient(b, "InspectReceipt") end
+	await(5, function() return receipts[a] == true and (solo or receipts[b] == true) end, "the receipt, review, or drone line did not reach the clients")
 	tap(a, "R")
 	await(4, atStart, "restart did not restore the truck pose")
 	assert(a.Character.HumanoidRootPart.Anchored, "restart did not reconnect the carrier")
@@ -229,5 +278,5 @@ local function exercise()
 end
 
 local ok, message = pcall(exercise)
-if ok then print("PASS " .. mode .. " assets, contract, first corner line, damage, wall slide, delivery, failure, retry, planar impulse") else warn(message) end
+if ok then print("PASS " .. mode .. " moving and turning pose, set-down, free walking, customer confirmation, receipt, ending, damage, retry, planar impulse") else warn(message) end
 StudioTestService:EndTest(if ok then "PASS" else tostring(message))

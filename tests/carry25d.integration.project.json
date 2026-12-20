@@ -25,6 +25,8 @@
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Delivery": { "$path": "../src25d/client/Delivery.client.luau" },
+        "CarryAnimation": { "$path": "../src25d/client/CarryAnimation.luau" },
+        "Receipt": { "$path": "../src25d/client/Receipt.luau" },
         "TopdownSmokeClient": { "$path": "carry25d-e2e/Smoke.client.luau" }
       }
     }
