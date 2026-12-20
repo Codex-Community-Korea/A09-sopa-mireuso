@@ -2,7 +2,8 @@
 
 local outline = {
 	{ -17.2, 3.2 }, { -17.2, -3.2 }, { -2.65, -3.2 }, { -2.65, -15.5 },
-	{ -4.9, -15.5 }, { -4.9, -25.5 }, { 4.9, -25.5 }, { 4.9, -15.5 },
+	{ -6.2, -15.5 }, { -6.2, -46.4 }, { 17.2, -46.4 }, { 17.2, -49.1 },
+	{ 30.8, -49.1 }, { 30.8, -37.7 }, { 17.2, -37.7 }, { 17.2, -40.4 }, { 6.2, -40.4 }, { 6.2, -15.5 },
 	{ 2.65, -15.5 }, { 2.65, -7.8 }, { 6.2, -7.8 }, { 6.2, 3.2 },
 }
 
@@ -40,17 +41,29 @@ for index, point in outline do
 	end
 end
 
+local firstParcel = #walls + 1
+table.insert(walls, rectangle(-6.2, -24.8, -0.15, -23.8))
+table.insert(walls, rectangle(0.15, -34.4, 6.2, -33.4))
+
 return {
 	start = { x = -12, z = 0, angle = 0 },
 	sofa = { halfLength = 3.3, halfDepth = 1.15, gripOffset = 2.65 },
-	goal = rectangle(-2.3, -24.7, 2.3, -16.6),
+	goal = rectangle(20.7, -45.23, 28.3, -42.27),
+	goalAngle = -math.pi,
 	walls = walls,
+	firstParcel = firstParcel,
 	floors = {
 		rectangle(-17.2, -3.2, -2.65, 3.2),
 		rectangle(-2.65, -7.8, 6.2, 3.2),
 		rectangle(-2.65, -15.5, 2.65, -7.8),
-		rectangle(-4.9, -25.5, 4.9, -15.5),
+		rectangle(-6.2, -46.4, 6.2, -15.5),
+		rectangle(6.2, -46.4, 17.2, -40.4),
+		rectangle(17.2, -49.1, 30.8, -37.7),
 	},
 	turnMarker = { x = 2.15, z = 0 },
-	view = { x = -5.5, z = -11.15, width = 25, depth = 30.2 },
+	lastTurn = { x = -2.65, z = -41.1 },
+	firstDetour = { x = 2.55, z = -19.4 },
+	secondDetour = { x = -2.65, z = -29.15 },
+	livingRoom = { x = 17.2, z = -43.4 },
+	view = { width = 26, depth = 18 },
 }

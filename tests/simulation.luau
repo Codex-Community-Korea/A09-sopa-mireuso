@@ -21,6 +21,15 @@ local function drive(round: Simulation.Round, first: Simulation.Vector, second: 
 	end
 end
 
+local function enterParcelHall(): Simulation.Round
+	local round = Simulation.new(level)
+	drive(round, RIGHT, RIGHT, 157)
+	drive(round, STOP, UP, 180)
+	assert(math.abs(round.pose.angle + math.pi / 2) < 0.02)
+	drive(round, UP, UP, 187)
+	return round
+end
+
 local tests: { [string]: () -> () } = {
 	["matching input translates without turning"] = function()
 		local round = Simulation.new(level)
@@ -79,23 +88,52 @@ local tests: { [string]: () -> () } = {
 	end,
 	["only the entire sofa in the delivery zone counts"] = function()
 		local goal = level.goal
-		assert(not Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = 0 }))
-		assert(not Simulation.inGoal(level, { x = goal.x, z = goal.z + 0.9, angle = -math.pi / 2 }))
-		assert(Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = -math.pi / 2 }))
+		assert(not Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = -math.pi / 2 }))
+		assert(not Simulation.inGoal(level, { x = goal.x, z = goal.z + 0.4, angle = -math.pi }))
+		assert(Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = -math.pi }))
 	end,
-	["both players can finish the corridor and restart"] = function()
+	["the sofa must face the television"] = function()
+		local goal = level.goal
+		assert(not Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = 0 }))
+		assert(Simulation.inGoal(level, { x = goal.x, z = goal.z, angle = math.pi }))
+	end,
+	["sustained contact counts as one bump until contact is broken"] = function()
 		local round = Simulation.new(level)
-		drive(round, RIGHT, RIGHT, 157)
-		drive(round, STOP, UP, 180)
-		assert(math.abs(round.pose.angle + math.pi / 2) < 0.02)
+		drive(round, DOWN, DOWN, 100)
+		assert(round.bumps == 1 and round.lastImpact)
+		drive(round, UP, UP, 5)
+		drive(round, DOWN, DOWN, 30)
+		assert(round.bumps == 2)
+	end,
+	["the two parcel barriers require different lanes"] = function()
+		local round = enterParcelHall()
+		drive(round, UP, UP, 90)
+		assert(round.wall == level.firstParcel)
+		round = enterParcelHall()
+		drive(round, RIGHT, RIGHT, 34)
 		drive(round, UP, UP, 250)
-		assert(round.mode == "complete", string.format("%s at %.2f, %.2f", round.mode, round.pose.x, round.pose.z))
+		assert(round.wall == level.firstParcel + 1)
+	end,
+	["both players can deliver through the full route and restart"] = function()
+		local round = enterParcelHall()
+		drive(round, RIGHT, RIGHT, 34)
+		drive(round, UP, UP, 108)
+		drive(round, LEFT, LEFT, 58)
+		drive(round, UP, UP, 132)
+		local pivot = Simulation.grip(round.pose, level.sofa, 2)
+		drive(round, RIGHT, STOP, 180)
+		local retained = Simulation.grip(round.pose, level.sofa, 2)
+		near(retained.x, pivot.x)
+		near(retained.z, pivot.z)
+		assert(math.abs(round.pose.angle + math.pi) < 0.02)
+		drive(round, RIGHT, RIGHT, 290)
+		assert(round.mode == "complete", string.format("%s at %.2f, %.2f (%.2f rad)", round.mode, round.pose.x, round.pose.z, round.pose.angle))
 		local finished = round.elapsed
-		assert(finished > 0 and finished < 10)
+		assert(finished > 0 and finished < 24 and round.bumps == 0)
 		drive(round, DOWN, DOWN, 60)
 		near(round.elapsed, finished)
 		round = Simulation.new(level)
-		assert(round.mode == "idle" and not round.started)
+		assert(round.mode == "idle" and not round.started and round.bumps == 0)
 		near(round.pose.x, level.start.x)
 		near(round.pose.angle, 0)
 		near(round.elapsed, 0)

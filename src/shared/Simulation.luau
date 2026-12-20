@@ -4,7 +4,7 @@ export type Vector = { x: number, z: number }
 export type Pose = { x: number, z: number, angle: number }
 type Rect = { x: number, z: number, halfX: number, halfZ: number }
 type Sofa = { halfLength: number, halfDepth: number, gripOffset: number }
-export type Level = { start: Pose, sofa: Sofa, goal: Rect, walls: { Rect } }
+export type Level = { start: Pose, sofa: Sofa, goal: Rect, goalAngle: number, walls: { Rect } }
 export type Mode = "idle" | "mismatch" | "move" | "turn" | "hold" | "blocked" | "complete"
 export type Round = {
 	pose: Pose,
@@ -13,6 +13,8 @@ export type Round = {
 	wall: number?,
 	started: boolean,
 	elapsed: number,
+	bumps: number,
+	lastImpact: number?,
 }
 
 local Simulation = {}
@@ -20,6 +22,7 @@ local SPEED = 5.4
 local TURN_SPEED = math.rad(112)
 local MAX_SUBSTEP = 1 / 120
 local MAX_FRAME = 0.1
+local GOAL_ANGLE_TOLERANCE = math.cos(math.rad(9))
 
 function Simulation.new(level: Level): Round
 	return {
@@ -27,6 +30,7 @@ function Simulation.new(level: Level): Round
 		mode = "idle",
 		started = false,
 		elapsed = 0,
+		bumps = 0,
 	}
 end
 
@@ -54,6 +58,9 @@ function Simulation.blockingWall(level: Level, pose: Pose): number?
 end
 
 function Simulation.inGoal(level: Level, pose: Pose): boolean
+	if math.cos(pose.angle - level.goalAngle) < GOAL_ANGLE_TOLERANCE then
+		return false
+	end
 	local c, s = math.abs(math.cos(pose.angle)), math.abs(math.sin(pose.angle))
 	local goal, sofa = level.goal, level.sofa
 	return math.abs(pose.x - goal.x) + sofa.halfLength * c + sofa.halfDepth * s <= goal.halfX
@@ -66,6 +73,7 @@ function Simulation.step(round: Round, level: Level, first: Vector, second: Vect
 	end
 	local firstActive = first.x ~= 0 or first.z ~= 0
 	local secondActive = second.x ~= 0 or second.z ~= 0
+	local previousWall = round.wall
 	round.started = round.started or firstActive or secondActive
 	round.anchor = nil
 	round.wall = nil
@@ -110,6 +118,10 @@ function Simulation.step(round: Round, level: Level, first: Vector, second: Vect
 		if wall then
 			round.wall = wall
 			round.mode = "blocked"
+			if previousWall ~= wall then
+				round.bumps += 1
+				round.lastImpact = round.elapsed
+			end
 			return
 		end
 		round.pose = candidate

@@ -105,9 +105,9 @@ function Hud.create(parent: Instance, reset: () -> ())
 	local title = label(gui, "소파 좀 돌려봐!", 30, INK, true)
 	title.Position = UDim2.fromOffset(20, 13)
 	title.Size = UDim2.new(1, -228, 0, 37)
-	local goal = label(gui, "초록 구역 안에 소파 전체를 옮기세요.", 14, MUTED, false)
-	goal.Position = UDim2.fromOffset(22, 51)
-	goal.Size = UDim2.new(1, -110, 0, 21)
+	local stage = label(gui, "", 14, MUTED, true)
+	stage.Position = UDim2.fromOffset(22, 51)
+	stage.Size = UDim2.new(1, -110, 0, 21)
 
 	local timer = label(gui, "00:00.0", 20, INK, true)
 	timer.TextXAlignment = Enum.TextXAlignment.Right
@@ -133,8 +133,8 @@ function Hud.create(parent: Instance, reset: () -> ())
 	local hint = label(status, "", 13, MUTED, false)
 	hint.Position = UDim2.fromOffset(12, 28)
 	hint.Size = UDim2.new(1, -24, 0, 18)
-	local first = controls(footer, UDim2.fromOffset(0, 64), UDim2.new(0.5, -5, 0, 70), "A  왼쪽 손잡이", { "A", "W", "S", "D" }, CORAL)
-	local second = controls(footer, UDim2.new(0.5, 5, 0, 64), UDim2.new(0.5, -5, 0, 70), "B  오른쪽 손잡이", { "←", "↑", "↓", "→" }, MINT)
+	local first = controls(footer, UDim2.fromOffset(0, 64), UDim2.new(0.5, -5, 0, 70), "A  주황 손잡이", { "A", "W", "S", "D" }, CORAL)
+	local second = controls(footer, UDim2.new(0.5, 5, 0, 64), UDim2.new(0.5, -5, 0, 70), "B  초록 손잡이", { "←", "↑", "↓", "→" }, MINT)
 
 	local win = panel(gui, UDim2.new(0.5, 0, 0.44, 0), UDim2.new(1, -40, 0, 156))
 	win.Name = "DeliveryComplete"
@@ -160,14 +160,15 @@ function Hud.create(parent: Instance, reset: () -> ())
 	return {
 		first = first,
 		second = second,
-		update = function(titleText: string, hintText: string, elapsed: number, blocked: boolean, complete: boolean)
+		update = function(stageText: string, titleText: string, hintText: string, elapsed: number, blocked: boolean, complete: boolean, bumps: number)
+			stage.Text = stageText
 			headline.Text = titleText
 			headline.TextColor3 = if blocked then CORAL else INK
 			hint.Text = hintText
 			local formatted = timeText(elapsed)
 			timer.Text = formatted
 			win.Visible = complete
-			if complete then winTime.Text = "두 사람의 기록  " .. formatted end
+			if complete then winTime.Text = string.format("%s   ·   쿵 %d회", formatted, bumps) end
 		end,
 	}
 end
