@@ -1,0 +1,33 @@
+{
+  "name": "SopaMireusoStory",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Carry25Rules": {
+        "$className": "Folder",
+        "CarryPhysics": { "$path": "src25d/CarryPhysics.luau" },
+        "PlanarContacts": { "$path": "src25d/PlanarContacts.luau" },
+        "Contract": { "$path": "src25d/Contract.luau" },
+        "Route": { "$path": "src25d/Route.luau" }
+      },
+      "StoryImpact": { "$path": "srcstory/impact" },
+      "StoryAudio": { "$path": "srcstory/audio" }
+    },
+    "ServerStorage": {
+      "CourseTemplate": { "$path": "assets/story/A09DeliveryCourse.rbxm" },
+      "CourseLayout": { "$path": "srcstory/course" },
+      "A09Visuals": {
+        "$className": "Folder",
+        "Base": { "$path": "assets/visual/A09-Visual-Assets" },
+        "Addons": { "$path": "assets/visual/A09-Visual-Addons" }
+      }
+    },
+    "ServerScriptService": {
+      "Carry25Server": {
+        "$path": "src25d/server",
+        "StoryCourse": { "$path": "srcstory/server" }
+      }
+    },
+    "StarterPlayer": { "StarterPlayerScripts": { "$path": "src25d/client" } }
+  }
+}

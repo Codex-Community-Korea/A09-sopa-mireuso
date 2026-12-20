@@ -17,6 +17,28 @@ local Receipt = require(script.Parent:WaitForChild("Receipt"))
 local world = workspace:WaitForChild("TopdownDelivery")
 local sofa = world:WaitForChild("DeliverySofa") :: Model
 local carrierModels = { state:WaitForChild("Carrier1") :: ObjectValue, state:WaitForChild("Carrier2") :: ObjectValue }
+local impactModules = ReplicatedStorage:FindFirstChild("StoryImpact")
+local audioModule = ReplicatedStorage:FindFirstChild("StoryAudio")
+local audio = if audioModule and audioModule:IsA("ModuleScript") then require(audioModule).create() else nil
+local fx = if impactModules then require(impactModules.SofaImpactFX).new({
+	playerGui = player:WaitForChild("PlayerGui"), surfaces = require(impactModules.DeliverySofaSurfaces)(sofa),
+	durability = state:GetAttribute("Durability") or 100, shakeScale = 0.52,
+}) else nil
+local effects = state:WaitForChild("Effects") :: RemoteEvent
+effects.OnClientEvent:Connect(function(event, a, b, c, d, e)
+	if event == "Impact" then
+		if fx then fx:PlayImpact(a, b, c, d) end
+		if audio then audio.impact(a, b, c, e) end
+	elseif event == "Cue" and audio then
+		audio.cue(a, b)
+	elseif event == "Reset" and fx then
+		fx:ClearImpacts()
+		fx:SetDurability(100)
+	end
+end)
+state:GetAttributeChangedSignal("Durability"):Connect(function()
+	if fx then fx:SetDurability(state:GetAttribute("Durability") or 100) end
+end)
 
 local INK = Color3.fromRGB(31, 47, 60)
 local MUTED = Color3.fromRGB(71, 91, 105)
@@ -188,8 +210,7 @@ local function feedback()
 	local mode = state:GetAttribute("Mode")
 	local phase = state:GetAttribute("Phase")
 	local anchor = state:GetAttribute("Anchor")
-	local damage = state:GetAttribute("Damage") or 0
-	local limit = state:GetAttribute("DamageLimit") or 30
+	local durability = state:GetAttribute("Durability") or 100
 	local delta = state:GetAttribute("DamageDelta") or 0
 	local atCounter, required = state:GetAttribute("AtCheckout") or 0, state:GetAttribute("CheckoutRequired") or 2
 	local free = state:GetAttribute("FreeWalk") == true
@@ -199,14 +220,16 @@ local function feedback()
 	local title, instruction = "두 사람이 같은 방향으로", "오른쪽으로 함께 밀어 회전 표시까지 가세요."
 	if phase == "briefing" then
 		title = "배송 계약"
-		instruction = if state:GetAttribute("Solo") then string.format("배송비 %s · 파손 %.0f%% 초과 시 취소 · E로 수락", fee, limit)
-			else string.format("배송비 %s · 파손 %.0f%% 초과 시 취소 · 두 사람 모두 E", fee, limit)
+		instruction = if state:GetAttribute("Solo") then string.format("최대 %s · 내구도 0%%면 취소 · E로 수락", fee)
+			else string.format("최대 %s · 내구도 0%%면 취소 · 두 사람 모두 E", fee)
 	elseif phase == "failed" then
 		title = "계약 취소"
-		instruction = string.format("파손률 %.1f%%가 한도 %.0f%%를 넘었어요. R로 다시 도전하세요.", damage, limit)
+		instruction = "소파 내구도가 0%예요. R로 트럭에서 다시 시작하세요."
 	elseif phase == "returning" then
 		if free then
-			title, instruction = "고객에게 돌아가 배송을 확인받아요", string.format("트럭 앞 초록 표식까지 이동하세요  ·  도착 %d/%d", atCounter, required)
+			title = "고객에게 돌아가 배송을 확인받아요"
+			instruction = if state:GetAttribute("Story") then string.format("유리 전망로를 따라 트럭으로 복귀  ·  도착 %d/%d", atCounter, required)
+				else string.format("트럭 앞 초록 표식까지 이동하세요  ·  도착 %d/%d", atCounter, required)
 		else
 			title, instruction = "소파를 내려놓는 중", "배치가 끝나면 각자 움직일 수 있어요."
 		end
@@ -214,6 +237,8 @@ local function feedback()
 		title, instruction = "배송 확인 완료", "영수증을 확인하고 R로 새 계약을 시작하세요."
 	elseif mode == "waiting" then
 		title, instruction = "동료를 기다리는 중", "두 손잡이에 플레이어가 준비되면 운반을 시작합니다."
+	elseif state:GetAttribute("LiftMoving") then
+		title, instruction = "사다리차가 출발했어요", "건너편 발판에 도착하면 함께 내려요."
 	elseif mode == "blocked" then
 		title, instruction = "쿵! 벽은 배송 목록에 없어요.", "같이 물러서거나 한 사람이 키를 놓아 각도를 바꿔요."
 	elseif mode == "slide" then
@@ -224,10 +249,13 @@ local function feedback()
 		instruction = "원하는 각도가 되면 두 사람이 같은 방향으로 이동하세요."
 	elseif mode == "hold" then
 		title, instruction = "지금 두 힘으로는 밀리지 않아요", "같은 방향으로 맞추거나 소파 길이에 직각으로 힘을 줘요."
+	elseif state:GetAttribute("Area") and state:GetAttribute("Area") ~= "Tutorial" then
+		title, instruction = tostring(state:GetAttribute("Progress")), tostring(state:GetAttribute("AreaHint") or "")
 	else
 		local cf = sofa:GetPivot()
 		if math.abs(cf.RightVector.Z) > 0.86 then
-			title, instruction = "세로로 돌렸어요", "두 사람이 위로 이동해 초록 배송 구역에 소파를 넣으세요."
+			title, instruction = "세로로 돌렸어요", if state:GetAttribute("Story") then "두 사람이 위로 이동해 골목에 들어가세요."
+				else "두 사람이 위로 이동해 초록 배송 구역에 소파를 넣으세요."
 		elseif cf.X >= route.turnMarker.x - 0.5 then
 			title, instruction = "코너에서 한 사람이 키를 놓아요", "A가 멈추고 B만 위쪽으로 길게 밀어보세요."
 		end
@@ -248,14 +276,15 @@ local function feedback()
 	local seconds = math.floor(state:GetAttribute("Elapsed") or 0)
 	timer.Text = string.format("%02d:%02d", seconds // 60, seconds % 60)
 	progress.Text = tostring(state:GetAttribute("Progress") or "계약 확인")
-	damageCaption.Text = string.format("파손 %.1f%% / %.0f%%%s", damage, limit, if delta > 0 then string.format("  +%.1f", delta) else "")
-	damageFill.Size = UDim2.fromScale(math.clamp(damage / limit, 0, 1), 1)
-	damageFill.BackgroundColor3 = if damage >= limit * 0.8 then CORAL else TEAL
+	damageCaption.Text = string.format("내구도 %.1f%%%s", durability, if delta > 0 then string.format("  −%.1f", delta) else "")
+	damageFill.Size = UDim2.fromScale(math.clamp(durability / 100, 0, 1), 1)
+	damageFill.BackgroundColor3 = if durability <= 30 then CORAL elseif durability <= 60 then Color3.fromRGB(179, 118, 26) else TEAL
 	local customer = tostring(state:GetAttribute("CustomerLine") or "")
 	line.Text, dialogue.Visible = customer, customer ~= ""
-	updateReceipt(phase == "settled", state:GetAttribute("ReceiptDamage") or 0, state:GetAttribute("ReceiptTime") or 0,
+	updateReceipt(phase == "settled", state:GetAttribute("ReceiptDurability") or 0, state:GetAttribute("ReceiptTime") or 0,
 		state:GetAttribute("ReceiptBumps") or 0, state:GetAttribute("ReceiptPayout") or 0,
-		state:GetAttribute("ReceiptScore") or 0, tostring(state:GetAttribute("ReceiptReview") or ""))
+		state:GetAttribute("ReceiptScore") or 0, tostring(state:GetAttribute("ReceiptReview") or ""), tostring(state:GetAttribute("ReceiptSofa") or ""))
+	if audio then audio.update(state) end
 end
 
 local cameraDirection = Vector3.new(0, 1, 0.31).Unit
@@ -267,15 +296,28 @@ RunService:BindToRenderStep("CarryTopdownCamera", Enum.RenderPriority.Camera.Val
 	if camera and camera.ViewportSize.Y > 0 and camera.ViewportSize.X > 0 then
 		local viewport = camera.ViewportSize
 		local view = if state:GetAttribute("Phase") == "briefing" then route.intro.view else route.view
-		local vertical = math.max(view.depth / 0.68, view.width / (0.84 * viewport.X / viewport.Y))
 		local focus = Vector3.new(view.x, 0, view.z + 0.28)
+		local width, depth = view.width, view.depth
+		if state:GetAttribute("FreeWalk") then
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				focus = root.Position - Vector3.new(0, 2, 0)
+				width, depth = 35, if root.Position.Y > 7 then 34 else 24
+			end
+		elseif state:GetAttribute("Story") and state:GetAttribute("Area") ~= "Tutorial" and state:GetAttribute("Phase") ~= "briefing" then
+			local pivot = sofa:GetPivot()
+			focus = pivot.Position + Vector3.new(0, 0, -2.3)
+			width = state:GetAttribute("ViewWidth") or 36
+			depth = width * 0.67
+		end
+		local vertical = math.max(depth / 0.68, width / (0.84 * viewport.X / viewport.Y))
 		local distance = vertical / (2 * math.tan(math.rad(25 / 2)))
 		local ease = 1 - math.exp(-5.2 * dt)
 		local nextFocus = if cameraFocus then cameraFocus:Lerp(focus, ease) else focus
 		local nextDistance = if cameraDistance then cameraDistance + (distance - cameraDistance) * ease else distance
 		cameraFocus, cameraDistance = nextFocus, nextDistance
 		camera.CameraType, camera.FieldOfView = Enum.CameraType.Scriptable, 25
-		camera.CFrame = CFrame.lookAt(nextFocus + cameraDirection * nextDistance, nextFocus)
+		camera.CFrame = CFrame.lookAt(nextFocus + cameraDirection * nextDistance, nextFocus) * (if fx then fx:GetShakeOffset() else CFrame.identity)
 		camera.Focus = CFrame.new(nextFocus)
 	end
 	sendAt += dt

@@ -34,7 +34,7 @@ local function floorSign(parent: Instance, x: number, z: number, width: number, 
 	return plate, gui
 end
 
-function Scene.create()
+function Scene.create(story: boolean)
 	Lighting.ClockTime = 15
 	Lighting.Brightness = 1.8
 	Lighting.Ambient = Color3.fromRGB(145, 145, 145)
@@ -53,7 +53,21 @@ function Scene.create()
 		block(world, "Floor", Vector3.new(area.halfX * 2, 0.35, area.halfZ * 2), CFrame.new(area.x, -0.175, area.z), color, true)
 	end
 	local wallTops: { Part } = {}
-	for index, area in Route.walls do
+	local walls = table.clone(Route.walls)
+	local gateIndex: number? = nil
+	if story then
+		local function rect(x: number, z: number, halfX: number, halfZ: number)
+			return { x = x, z = z, halfX = halfX, halfZ = halfZ }
+		end
+		walls[7] = rect(-4.05, -25.76, 0.85, 0.26)
+		table.insert(walls, rect(4.31, -25.76, 1.11, 0.26))
+		walls[3] = rect(-16.1, -3.46, 1.1, 0.26)
+		table.insert(walls, rect(-7.525, -3.46, 4.875, 0.26))
+		table.insert(walls, rect(-13.7, -3.46, 1.3, 0.26))
+		gateIndex = #walls
+	end
+	local returnGate: Part? = nil
+	for index, area in walls do
 		local dock = index == Route.intro.dockStop
 		local height = if dock then 0.34 else 1.65
 		local wall = block(world, if dock then "Loading stop" else "Wall", Vector3.new(area.halfX * 2, height, area.halfZ * 2), CFrame.new(area.x, height / 2, area.z), INK, true)
@@ -61,14 +75,17 @@ function Scene.create()
 		local cap = block(world, "Wall cap", Vector3.new(area.halfX * 2, 0.11, area.halfZ * 2), CFrame.new(area.x, height + 0.01, area.z), if dock then Color3.fromRGB(196, 142, 69) else RIM, false)
 		wallTops[index] = cap
 		cap:SetAttribute("FloorStop", dock)
+		if index == gateIndex then returnGate = wall end
 	end
 	local goal = Route.goal
-	block(world, "Delivery rug", Vector3.new(goal.halfX * 2, 0.036, goal.halfZ * 2), CFrame.new(goal.x, 0.02, goal.z), Color3.fromRGB(164, 214, 193), false)
-	for _, side in { -1, 1 } do
-		block(world, "Rug seam", Vector3.new(0.10, 0.02, goal.halfZ * 2), CFrame.new(goal.x + side * (goal.halfX - 0.08), 0.046, goal.z), Scene.colors[2], false)
-		block(world, "Rug seam", Vector3.new(goal.halfX * 2, 0.02, 0.10), CFrame.new(goal.x, 0.046, goal.z + side * (goal.halfZ - 0.08)), Scene.colors[2], false)
+	if not story then
+		block(world, "Delivery rug", Vector3.new(goal.halfX * 2, 0.036, goal.halfZ * 2), CFrame.new(goal.x, 0.02, goal.z), Color3.fromRGB(164, 214, 193), false)
+		for _, side in { -1, 1 } do
+			block(world, "Rug seam", Vector3.new(0.10, 0.02, goal.halfZ * 2), CFrame.new(goal.x + side * (goal.halfX - 0.08), 0.046, goal.z), Scene.colors[2], false)
+			block(world, "Rug seam", Vector3.new(goal.halfX * 2, 0.02, 0.10), CFrame.new(goal.x, 0.046, goal.z + side * (goal.halfZ - 0.08)), Scene.colors[2], false)
+		end
+		floorSign(world, goal.x, goal.z - 3.05, 2.95, "배송 위치", Scene.colors[2])
 	end
-	floorSign(world, goal.x, goal.z - 3.05, 2.95, "배송 위치", Scene.colors[2])
 	floorSign(world, Route.start.x, 2.12, 3.28, "소파 미르소", INK)
 	floorSign(world, Route.turnMarker.x, 2.05, 2.95, "여기서 회전", Scene.colors[2])
 	for x = -8.1, 1.3, 1.32 do
@@ -100,7 +117,7 @@ function Scene.create()
 		end
 		grips[slot] = hands
 	end
-	local intro = IntroVisuals.create(world, couch)
+	local intro = IntroVisuals.create(world, couch, story)
 	local checkoutArea = Route.checkout
 	local counter = block(world, "Checkout area", Vector3.new(checkoutArea.halfX * 2, 0.035, checkoutArea.halfZ * 2),
 		CFrame.new(checkoutArea.x, 0.022, checkoutArea.z), Color3.fromRGB(167, 217, 186), false)
@@ -109,16 +126,22 @@ function Scene.create()
 		counter.Transparency, counterSign.Transparency = if visible then 0.15 else 1, if visible then 0 else 1
 		counterText.Enabled = visible
 	end
+	local function openReturn(open: boolean)
+		if returnGate and gateIndex then
+			returnGate.CanCollide, returnGate.Transparency = not open, if open then 1 else 0
+			wallTops[gateIndex].Transparency = returnGate.Transparency
+		end
+	end
 	showCheckout(false)
 	local deliveredBody = block(world, "Delivered sofa collider", Vector3.new(Route.sofa.halfLength * 2, 1.5, Route.sofa.halfDepth * 2),
 		CFrame.identity, INK, false)
 	deliveredBody.Transparency, deliveredBody.CanQuery = 1, false
 	local activeWall: number? = nil
-	local function render(x: number, z: number, angle: number, wall: number?, lowering: number)
+	local function render(x: number, z: number, angle: number, wall: number?, lowering: number, elevation: number)
 		local rotation = CFrame.Angles(0, -angle, 0)
-		couch:PivotTo(CFrame.new(x, -0.55 * lowering, z) * rotation)
+		couch:PivotTo(CFrame.new(x, elevation - 0.55 * lowering, z) * rotation)
 		local placed = lowering >= 1
-		if placed then deliveredBody.CFrame = CFrame.new(x, 0.75, z) * rotation end
+		if placed then deliveredBody.CFrame = CFrame.new(x, elevation + 0.75, z) * rotation end
 		deliveredBody.CanCollide = placed
 		deliveredBody.CanQuery = placed
 		if wall ~= activeWall then
@@ -130,7 +153,8 @@ function Scene.create()
 			activeWall = wall
 		end
 	end
-	return { world = world, model = couch, grips = grips, render = render, damage = intro.damage, reveal = intro.showReveal, checkout = showCheckout }
+	return { world = world, model = couch, grips = grips, walls = walls, render = render, damage = intro.damage,
+		reveal = intro.showReveal, checkout = showCheckout, openReturn = openReturn }
 end
 
 return Scene

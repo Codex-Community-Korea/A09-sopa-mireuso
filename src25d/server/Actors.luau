@@ -4,7 +4,7 @@ local Actors = {}
 
 export type Carrier = {
 	root: BasePart,
-	place: (number, number, number, number, number, number) -> (),
+	place: (number, number, number, number, number, number, number, boolean) -> (),
 	release: () -> (),
 }
 
@@ -91,13 +91,13 @@ function Actors.mount(character: Model, slot: number, grips: { Attachment }, tin
 		local step = math.round(value * 10) / 10
 		if character:GetAttribute(name) ~= step then character:SetAttribute(name, step) end
 	end
-	local function place(x: number, z: number, angle: number, dt: number, lowering: number, clearance: number)
+	local function place(x: number, z: number, angle: number, dt: number, lowering: number, clearance: number, elevation: number, riding: boolean)
 		local signed = side * (offset + clearance)
-		local height = rootY - lowering * 0.22
+		local height = rootY - lowering * 0.22 + elevation
 		local at = Vector3.new(x + math.cos(angle) * signed, height, z + math.sin(angle) * signed)
 		local cf = CFrame.lookAt(at, Vector3.new(x, height, z))
 		local velocity, yaw = Vector3.zero, 0
-		if last and dt > 0 then
+		if last and dt > 0 and not riding then
 			local delta = at - last.Position
 			if delta.Magnitude < 1.5 then
 				velocity = delta / dt

@@ -39,7 +39,7 @@ local function panel(parent: Instance, name: string, size: Vector3, pose: CFrame
 	return part
 end
 
-function IntroVisuals.create(world: Instance, couch: Model)
+function IntroVisuals.create(world: Instance, couch: Model, story: boolean)
 	local layer = Instance.new("Folder")
 	layer.Name, layer.Parent = "IntroVisuals", world
 	local truckFacing = CFrame.Angles(0, -math.pi / 2, 0)
@@ -72,7 +72,7 @@ function IntroVisuals.create(world: Instance, couch: Model)
 		panel(couch, "Scuff 3", Vector3.new(0.19, 0.025, 0.60), CFrame.new(2.98, 1.814, -0.58) * CFrame.Angles(0, -0.15, 0), dirt),
 	}
 	local function damage(amount: number)
-		for index, mark in scratches do mark.Transparency = if amount >= index * 9 then 0 else 1 end
+		for index, mark in scratches do mark.Transparency = if not story and amount >= index * 9 then 0 else 1 end
 	end
 	damage(0)
 	local function showReveal(revealed: boolean)

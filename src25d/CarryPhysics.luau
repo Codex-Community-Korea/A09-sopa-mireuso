@@ -13,7 +13,7 @@ export type Level = {
 	goalAngle: number,
 }
 export type Mode = "idle" | "hold" | "move" | "turn" | "steer" | "slide" | "blocked" | "complete"
-export type Impact = { wall: number, speed: number, sofa: boolean, fresh: boolean, x: number, z: number }
+export type Impact = { wall: number, speed: number, sofa: boolean, fresh: boolean, x: number, z: number, pointX: number, pointZ: number }
 export type Round = {
 	pose: Pose, mode: Mode, anchor: number?, wall: number?, elapsed: number, bumps: number,
 	drift: Contacts.Velocity, radius: number, started: boolean, impact: Impact?,
@@ -178,7 +178,8 @@ function Physics.step(round: Round, level: Level, first: Vector, second: Vector,
 		local velocity, wall, impact = Contacts.project(total, rows, true)
 		local previous = round.impact
 		if impact and (not previous or (impact.fresh and not previous.fresh) or (impact.fresh == previous.fresh and impact.speed > previous.speed + 0.001)) then
-			round.impact = { wall = impact.wall, speed = impact.speed, sofa = impact.sofa, fresh = impact.fresh, x = pose.x, z = pose.z }
+			round.impact = { wall = impact.wall, speed = impact.speed, sofa = impact.sofa, fresh = impact.fresh,
+				x = pose.x, z = pose.z, pointX = impact.pointX, pointZ = impact.pointZ }
 		end
 		if carried or moving then
 			local motorOnly = Contacts.project(drive, rows, false)

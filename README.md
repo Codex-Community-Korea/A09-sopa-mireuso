@@ -8,18 +8,29 @@
 
 이 저장소에 팀의 게임 소스를 올려 주세요.
 
+## 스토리 모드
+
+[SopaMireuso-Story.rbxl](./SopaMireuso-Story.rbxl)을 Roblox Studio에서 엽니다. 고객의 계약을 수락하고 트럭에서 소파를 내려 골목, 사다리차, 강풍과 공사장을 지나 고객의 거실까지 운반하세요. 소파를 내려놓으면 각자 유리 전망로로 복귀합니다. 트럭 앞에 모여 `E`를 누르면 영수증이 나옵니다.
+
+- **1인** `F5`를 누릅니다. `E`로 계약을 수락하고 `WASD`와 방향키로 양끝을 움직입니다.
+- **2인** **Server & Clients**에서 **2명**을 선택하고 `F7`을 누릅니다. 두 사람이 각각 `E`로 수락하고 각자의 `WASD` 또는 방향키로 움직입니다.
+- **재도전** 내구도가 0%에 도달하면 계약이 취소됩니다. `R`로 다시 시작합니다. 두 사람이 배송 중에 재시작하려면 5초 안에 각각 `R`을 누릅니다.
+
+```sh
+rojo build story.project.json -o SopaMireuso-Story.rbxl
+```
+
+[스토리 통합과 Studio 검증, 오디오 연결 안내](./docs/story-mode.md)
+
 ## 2.5D 배송 확인과 영수증
+
+[배송 영수증판 소스와 빌드 방법](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/delivery-receipt)
 
 [SopaMireuso25D-Receipt.rbxl](./SopaMireuso25D-Receipt.rbxl)을 Studio에서 엽니다. 소파를 초록 배송 구역에 맞추면 두 직원이 자동으로 내려놓습니다. 각자 걸어서 트럭 앞 **고객 확인** 표식으로 돌아온 뒤 `E`를 누르면 영수증, 고객 평가, 사장님의 드론 대사가 표시됩니다.
 
 - **1인** `F5`에서는 운반 중 `WASD`와 방향키로 양끝을 각각 조작합니다. 내려놓은 다음에는 본인 캐릭터로 고객에게 돌아가면 됩니다.
 - **2인** `Server & Clients`에서 **2명**을 선택하고 `F7`을 누릅니다. 복귀 후 두 사람 모두 표식에 도착하면 한 사람이 `E`로 서명을 받습니다.
 - **재도전** `R`로 트럭으로 돌아갑니다. 파손 한도는 기존과 같은 **30%**입니다.
-
-```sh
-rojo build carry25d.project.json -o SopaMireuso25D-Receipt.rbxl
-luau tests/carry25d-contract.luau
-```
 
 [모션·영수증·테스트 기록](./docs/carry25d-receipt.md) · [기존 시작 구간 브랜치](https://github.com/Codex-Community-Korea/A09-sopa-mireuso/tree/prototype/delivery-intro)
 
