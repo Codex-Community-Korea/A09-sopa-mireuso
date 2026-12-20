@@ -1,0 +1,17 @@
+{
+  "name": "SopaMireuso",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "SofaGame": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "$path": "src/server"
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "SofaClient": { "$path": "src/client" }
+      }
+    }
+  }
+}
